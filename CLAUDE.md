@@ -41,11 +41,13 @@ npx playwright test e2e/smoke.spec.ts --project=desktop-chromium
 - TypeScript は 5.x に固定する（`eslint-config-next` / `typescript-eslint` が `<6.1` までしか対応していないため）。ESLint 10 では一部プラグインの peer 警告が出るが、動作確認済み。
 - 改行コードは LF（`.gitattributes` で固定、Prettier と一致）。
 
-## Hooks（`.claude/settings.json`）
+## Hooks・権限設定（`.claude/settings.json`）
 
 - **PostToolUse**（Edit・Write の後）: 編集したファイルだけを Prettier で自動整形する（`.claude/hooks/format-edited-file.mjs`）。対応外の形式、ignore 対象、環境変数ファイルは整形しない。整形しても Lint・型チェック・テストは別途必要。
 - **PreToolUse**: `.env`・`.env.local` などへの Edit・Write と、それらを書き換える Bash・PowerShell コマンドをブロックする（`.claude/hooks/protect-env-files.mjs`）。`.env.example` は編集できる。ブロックされたら回避策を探さず、値の設定はユーザーに依頼する。
-- シェルコマンドの判定は簡易的で、`.env` 系のファイル名と書き込み系の操作（`>`・`rm` など）が同じコマンドにあると拒否される。誤検知した場合はコマンドを分ける。
+- シェルコマンドの判定は簡易的で、`.env` 系のファイル名と書き込み系の操作（`>`・`rm` など）が同じコマンドにあると拒否される。誤検知した場合はコマンドを分ける（`.env` に触れるコミットメッセージはファイルに書いて `git commit -F` で渡す）。
+- **permissions.deny**: `.env`・`.env.local`・`.env.*.local`・`.env.production` などの読み取りを拒否する（Read・Grep・`cat` などの単純なシェル読み取りに効く）。`.env.example` は読める。deny は allow より優先されるため、対象は除外指定ではなく個別に列挙している。新しい種類の env ファイルを使う場合はここに追加する。
+- フォルダ単位の検索（`grep -r` など）やスクリプト経由（`node -e` など）の読み取りは防げない。`.env` 系ファイルの中身を表示・検索・出力する操作は行わない。必要な値はユーザーに確認する。
 - フックのスクリプトは Node.js だけで動かし、依存は project の `prettier` のみ。秘密情報が出ないよう、出力にはファイル名だけを含める。
 
 ## コード品質・保守性
