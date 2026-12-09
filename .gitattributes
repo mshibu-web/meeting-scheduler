@@ -1,0 +1,4 @@
+# Keep LF line endings in the working tree (matches Prettier "endOfLine": "lf").
+* text=auto eol=lf
+*.ico binary
+*.png binary

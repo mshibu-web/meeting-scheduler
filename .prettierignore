@@ -1,0 +1,17 @@
+# Generated / build artifacts
+.next/
+out/
+build/
+coverage/
+playwright-report/
+test-results/
+next-env.d.ts
+package-lock.json
+
+# Supabase CLI local state
+supabase/.temp/
+supabase/.branches/
+
+# Documents maintained by hand
+requirements.md
+AGENTS.md
