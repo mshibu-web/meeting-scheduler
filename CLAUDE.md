@@ -41,6 +41,13 @@ npx playwright test e2e/smoke.spec.ts --project=desktop-chromium
 - TypeScript は 5.x に固定する（`eslint-config-next` / `typescript-eslint` が `<6.1` までしか対応していないため）。ESLint 10 では一部プラグインの peer 警告が出るが、動作確認済み。
 - 改行コードは LF（`.gitattributes` で固定、Prettier と一致）。
 
+## Hooks（`.claude/settings.json`）
+
+- **PostToolUse**（Edit・Write の後）: 編集したファイルだけを Prettier で自動整形する（`.claude/hooks/format-edited-file.mjs`）。対応外の形式、ignore 対象、環境変数ファイルは整形しない。整形しても Lint・型チェック・テストは別途必要。
+- **PreToolUse**: `.env`・`.env.local` などへの Edit・Write と、それらを書き換える Bash・PowerShell コマンドをブロックする（`.claude/hooks/protect-env-files.mjs`）。`.env.example` は編集できる。ブロックされたら回避策を探さず、値の設定はユーザーに依頼する。
+- シェルコマンドの判定は簡易的で、`.env` 系のファイル名と書き込み系の操作（`>`・`rm` など）が同じコマンドにあると拒否される。誤検知した場合はコマンドを分ける。
+- フックのスクリプトは Node.js だけで動かし、依存は project の `prettier` のみ。秘密情報が出ないよう、出力にはファイル名だけを含める。
+
 ## コード品質・保守性
 
 - 単一責任の原則を意識し、1つのファイルや関数に複数の役割を詰め込みすぎない。
