@@ -35,17 +35,18 @@ http://localhost:3000 を開きます。
 
 ## 主なコマンド
 
-| コマンド                          | 内容                                                 |
-| --------------------------------- | ---------------------------------------------------- |
-| `npm run dev`                     | 開発サーバーを起動                                   |
-| `npm run build`                   | 本番ビルド                                           |
-| `npm run typecheck`               | 型チェック                                           |
-| `npm run lint`                    | ESLint                                               |
-| `npm run format` / `format:check` | Prettier で整形／整形チェック                        |
-| `npm test`                        | Vitest（単体・結合テスト）                           |
-| `npm run test:coverage`           | カバレッジ付きテスト                                 |
-| `npm run test:e2e`                | Playwright（E2Eテスト）                              |
-| `npm run check`                   | 型チェック・Lint・整形チェック・テストをまとめて実行 |
+| コマンド                          | 内容                                                            |
+| --------------------------------- | --------------------------------------------------------------- |
+| `npm run dev`                     | 開発サーバーを起動                                              |
+| `npm run build`                   | 本番ビルド                                                      |
+| `npm run typecheck`               | 型チェック                                                      |
+| `npm run lint`                    | ESLint                                                          |
+| `npm run format` / `format:check` | Prettier で整形／整形チェック                                   |
+| `npm test`                        | Vitest（単体・結合テスト）                                      |
+| `npm run test:coverage`           | カバレッジ付きテスト                                            |
+| `npm run test:e2e`                | Playwright（E2Eテスト）                                         |
+| `npm run db:types`                | 接続中のSupabaseからDBの型を生成（要 `supabase login`・`link`） |
+| `npm run check`                   | 型チェック・Lint・整形チェック・テストをまとめて実行            |
 
 ## 環境変数
 
