@@ -9,7 +9,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 保育園・幼稚園・学校向けの面談日程自動調整システム（MVP開発中）。
 要件の正は `requirements.md`。必要な節だけを参照し、未確定事項（9章）は勝手に確定せず、提案して承認を得る。
 
-現状は環境構築直後で、アプリのコードはまだない（`src/app` は create-next-app の初期状態）。
+現状は環境構築直後で、アプリのコードはまだない（`src/app` は create-next-app の初期状態）。初期画面（`page.tsx`）・`public/` の初期画像・`e2e/smoke.spec.ts` は、本番画面の実装時に置き換え、または削除する。
 DB設計・フォルダ構成・アルゴリズム方式は設計フェーズで決める。設計は Plan Mode で提示し、承認後に実装する。
 
 ## コマンド
@@ -67,7 +67,7 @@ npx playwright test e2e/smoke.spec.ts --project=desktop-chromium
 
 - **調整ルール（F08）**: ①1枠1人 ②希望外へは自動割り当てしない ③割り当て人数を最大化 ④希望順位の合計を最小化 ⑤同等解はシード付きの再現可能な抽選で決める。回答日時・登録順・ID 順で優先しない。シードは結果とともに保存し、入力順を入れ替えても同じシードなら同じ結果になることをテストする。
 - **日時**: タイムゾーン付きで保存する。表示・締切判定・枠生成・自動終了・削除の日付計算は Asia/Tokyo を基準とし、サーバーは UTC で動く前提で実装する。
-- **保護者アクセス**: 個別トークンは暗号学的乱数で生成し、DB にはハッシュのみ保存する。初回アクセスで HttpOnly・Secure・SameSite の Cookie に交換し、トークンを除いた URL へリダイレクトする。`Referrer-Policy: no-referrer` を設定する。利用不可の画面は理由を推測されない共通文言にする。
+- **保護者アクセス**: 個別トークンは暗号学的乱数で生成し、DB にはハッシュのみ保存する。初回アクセスで HttpOnly・Secure・SameSite の Cookie に交換し、トークンを除いた URL へリダイレクトする。`Referrer-Policy: no-referrer` は `next.config.ts` の `headers()` でサイト全体に設定する。利用不可の画面は理由を推測されない共通文言にする。
 - **DB**: 全テーブルで RLS を有効にし、anon からの直接アクセスはすべて拒否する。保護者向けの処理はトークン検証後にサーバー側でのみ実行する。管理者は RLS で自分の案件だけを操作できる。枠の重複・希望の重複・重複送信は DB の一意制約でも防ぐ。
 - **期限の検証**: 締切・URL 有効期限・個人情報の保存期限は、すべての読み取り時にサーバー側で検証する（Supabase Free の休止で pg_cron が遅れても、期限切れの個人情報を返さない）。
 - **環境変数**: `SUPABASE_SECRET_KEY` はサーバー側でのみ使用する。ブラウザに出してよいのは `NEXT_PUBLIC_` 接頭辞の値だけ。個人情報や個別 URL をログに出さない。
@@ -91,4 +91,6 @@ npx playwright test e2e/smoke.spec.ts --project=desktop-chromium
 ## UI
 
 - 先生側は PC での一覧性を、保護者側はスマートフォンでの操作性を重視する。色だけで状態を表さず、文字やアイコンを併用する。
-- カラー: メイン `#0099C6` / ボタン `#007CA6` / 選択状態 `#D8F1FA` / アクセント `#F2B5CC` / 背景 `#F0F9FC` / カード `#FFFFFF` / 文字 `#243B50`。
+- 配色は requirements.md 7.2 のパレットを `src/app/globals.css` の `@theme` に一元定義し、画面ではテーマ名のクラス（例：`bg-primary`）だけを使う。色コードを直接書かない。
+- ダークモードは採用しない（`dark:` クラスや `prefers-color-scheme` を使わない）。
+- 表示言語は日本語。フォントは Noto Sans JP を `next/font/google` で読み込む。
