@@ -9,7 +9,6 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 保育園・幼稚園・学校向けの面談日程自動調整システム（MVP開発中）。
 要件の正は `requirements.md`、設計の正は `docs/design.md`。必要な節だけを参照し、未確定事項（9章）は勝手に確定せず、提案して承認を得る。
 
-現状は環境構築直後で、アプリのコードはまだない（`src/app` は create-next-app の初期状態）。初期画面（`page.tsx`）・`public/` の初期画像・`e2e/smoke.spec.ts` は、本番画面の実装時に置き換え、または削除する。
 設計は承認済み。`docs/design.md` 14章の工程順に実装する。設計を変える場合は理由と影響範囲を説明して承認を得る。
 
 ## コマンド
@@ -26,7 +25,7 @@ npm run check          # typecheck + lint + format:check + test
 
 npx vitest run src/path/to/file.test.ts      # 単一ファイル
 npx vitest run -t "テスト名"                  # 名前で絞り込み
-npx playwright test e2e/smoke.spec.ts --project=desktop-chromium
+npx playwright test e2e/top.spec.ts --project=desktop-chromium
 ```
 
 - 単体・結合テストは `src/**/*.test.ts(x)` に配置（Vitest、環境は node）。E2E は `e2e/` に配置。

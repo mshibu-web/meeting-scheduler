@@ -1,26 +1,24 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
+/* 配色の一元管理（requirements.md 7.2）。画面では bg-primary などのテーマ名だけを使う。 */
+@theme {
+  /* 白背景でのコントラストが約3.3:1のため、大きな文字と装飾だけに使う。 */
+  --color-brand: #0099c6;
+  --color-primary: #007ca6;
+  --color-primary-soft: #d8f1fa;
+  --color-accent: #f2b5cc;
+  --color-background: #f0f9fc;
+  --color-surface: #ffffff;
+  --color-foreground: #243b50;
+
+  /* 補助色（操作中の色、枠線、エラー表示） */
+  --color-primary-hover: color-mix(in srgb, #007ca6, #243b50 40%);
+  --color-muted: color-mix(in srgb, #243b50 80%, #ffffff);
+  --color-border: color-mix(in srgb, #243b50 60%, #ffffff);
+  --color-danger: #b3261e;
+  --color-danger-hover: #8c1d18;
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
-}
-
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  --font-sans: var(--font-noto-sans-jp), sans-serif;
 }
