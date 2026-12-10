@@ -29,6 +29,7 @@ npx playwright test e2e/top.spec.ts --project=desktop-chromium
 ```
 
 - 単体・結合テストは `src/**/*.test.ts(x)` に配置（Vitest、環境は node）。E2E は `e2e/` に配置。
+- マイグレーションと SQL テスト（`supabase/tests/`）は、クラウドへの適用前に `docs/sql-testing.md` の手順で PC 内で確認する。
 - Playwright のブラウザは未導入なら `npx playwright install chromium`。
 
 ## 技術構成と互換性の注意

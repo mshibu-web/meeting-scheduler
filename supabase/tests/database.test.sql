@@ -1,0 +1,543 @@
+-- 権限・状態遷移・期限・自動削除のテスト（docs/design.md 13章）
+--
+-- 架空のデータだけを使い、最後に必ず取り消すため、データは残らない。
+-- 失敗すると「テスト名: 実際の値 / 期待する値」のエラーで止まる。
+--
+-- 安全策：次のすべてを確認できなければ、何もせずに中止する。
+--   1. 取り消しできる状態（トランザクション）の中で動いている。
+--   2. 実行する人が、テスト専用の環境だと宣言している。
+--      set meeting_scheduler.test_environment = 'on';
+--   3. テスト用以外の面談案件がない。
+
+begin;
+
+-- トランザクションの中でなければ、この値は次の文までに消える。
+select set_config('meeting_scheduler.in_transaction', 'on', true);
+
+create function pg_temp.assert_safe_to_test() returns void language plpgsql as $$
+begin
+  if current_setting('meeting_scheduler.in_transaction', true) is distinct from 'on' then
+    raise exception '中止: 取り消しできる状態ではありません。';
+  end if;
+  if current_setting('meeting_scheduler.test_environment', true) is distinct from 'on' then
+    raise exception '中止: テスト専用の環境だと確認できません。';
+  end if;
+  if exists (
+    select 1 from public.events e
+    where e.owner_id not in (
+      '00000000-0000-4000-8000-0000000000a1', '00000000-0000-4000-8000-0000000000b1'
+    )
+  ) then
+    raise exception '中止: テスト用以外の面談案件があります。';
+  end if;
+end
+$$;
+
+select pg_temp.assert_safe_to_test();
+
+------------------------------------------------------------------------------
+-- 道具
+------------------------------------------------------------------------------
+
+create function pg_temp.expect(p_label text, p_actual text, p_expected text)
+returns void language plpgsql as $$
+begin
+  if p_actual is distinct from p_expected then
+    raise exception '%: 実際=% / 期待=%', p_label, p_actual, p_expected;
+  end if;
+end
+$$;
+
+-- 指定したロール・利用者としてSQLを実行し、結果（1つの値）を返す。
+create function pg_temp.run_as(p_role text, p_user_id uuid, p_sql text)
+returns text language plpgsql as $$
+declare
+  v_result text;
+begin
+  perform set_config('request.jwt.claims', json_build_object('sub', p_user_id)::text, true);
+  execute format('set local role %I', p_role);
+  execute p_sql into v_result;
+  reset role;
+  return v_result;
+end
+$$;
+
+-- 同じく実行し、起きたエラーを返す。成功したら 'ok'
+create function pg_temp.error_as(p_role text, p_user_id uuid, p_sql text)
+returns text language plpgsql as $$
+declare
+  v_result text := 'ok';
+begin
+  perform set_config('request.jwt.claims', json_build_object('sub', p_user_id)::text, true);
+  execute format('set local role %I', p_role);
+  begin
+    execute p_sql;
+  exception
+    when insufficient_privilege then v_result := 'permission_denied';
+    when others then v_result := sqlerrm;
+  end;
+  reset role;
+  return v_result;
+end
+$$;
+
+-- 園児ごとのテスト用トークンのハッシュ
+create function pg_temp.hash_of(p_name text) returns text language sql as $$
+  select encode(sha256(convert_to(p_name, 'UTF8')), 'hex')
+$$;
+
+------------------------------------------------------------------------------
+-- 1. 権限（全テーブル × 全ロール、全関数 × 全ロール）
+------------------------------------------------------------------------------
+
+do $$
+declare
+  v_table record;
+  v_role text;
+  v_privilege text;
+begin
+  for v_table in
+    select c.oid, c.relname, c.relrowsecurity
+    from pg_class c
+    where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'p', 'v', 'm')
+  loop
+    perform pg_temp.expect('RLSが有効 ' || v_table.relname, v_table.relrowsecurity::text, 'true');
+
+    foreach v_role in array array['anon', 'authenticated', 'service_role'] loop
+      foreach v_privilege in array array['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE'] loop
+        perform pg_temp.expect(
+          format('%s の %s（%s）', v_table.relname, v_privilege, v_role),
+          has_table_privilege(v_role, v_table.oid, v_privilege)::text,
+          (v_role = 'authenticated' and v_privilege = 'SELECT'
+            and v_table.relname <> 'access_links')::text
+        );
+      end loop;
+    end loop;
+  end loop;
+end
+$$;
+
+select pg_temp.expect(
+  'token_hash は先生も読めない',
+  has_column_privilege('authenticated', 'public.access_links', 'token_hash', 'SELECT')::text,
+  'false'
+);
+
+-- ロールごとに実行できる関数の一覧
+select pg_temp.expect(
+  '実行できる関数 ' || roles.role,
+  (
+    select string_agg(p.proname, ' ' order by p.proname)
+    from pg_proc p
+    where p.pronamespace = 'public'::regnamespace
+      and p.prorettype <> 'event_trigger'::regtype
+      and has_function_privilege(roles.role, p.oid, 'EXECUTE')
+  ),
+  roles.functions
+)
+from (
+  values
+    ('anon', null),
+    (
+      'authenticated',
+      'add_children confirm_schedule create_event delete_child delete_event end_event'
+      || ' extend_answer_deadline issue_access_links rename_child rename_event'
+      || ' save_auto_schedule save_manual_assignments set_child_excluded'
+      || ' set_link_distributed start_adjusting start_collecting update_event_settings'
+    ),
+    ('service_role', 'get_survey submit_response')
+) as roles (role, functions);
+
+select pg_temp.expect(
+  'private は使えない ' || role, has_schema_privilege(role, 'private', 'USAGE')::text, 'false'
+)
+from unnest(array['anon', 'authenticated', 'service_role']) as role;
+
+-- 管理者権限で動く関数は、すべて search_path が空に固定されている。
+select pg_temp.expect('search_path の固定 ' || p.proname, p.proconfig[1], 'search_path=""')
+from pg_proc p
+where p.pronamespace in ('public'::regnamespace, 'private'::regnamespace)
+  and p.prorettype <> 'event_trigger'::regtype;
+
+------------------------------------------------------------------------------
+-- 2. 案件の作成から終了まで
+------------------------------------------------------------------------------
+
+do $test$
+declare
+  a constant uuid := '00000000-0000-4000-8000-0000000000a1'; -- 先生A（所有者）
+  b constant uuid := '00000000-0000-4000-8000-0000000000b1'; -- 先生B（他人）
+  v_settings jsonb := jsonb_build_object(
+    'title', 'テスト面談', 'class_name', 'テスト組',
+    'answer_deadline', '2099-01-12T17:00:00+09:00',
+    'meeting_minutes', 15, 'buffer_minutes', 5,
+    'max_choices', 2, 'required_choices', 1,
+    'days', '[{"date":"2099-01-18","start_time":"14:00","end_time":"15:00","breaks":[]}]'::jsonb,
+    'slots', '[
+      {"starts_at":"2099-01-18T14:00:00+09:00","ends_at":"2099-01-18T14:15:00+09:00"},
+      {"starts_at":"2099-01-18T14:20:00+09:00","ends_at":"2099-01-18T14:35:00+09:00"},
+      {"starts_at":"2099-01-18T14:40:00+09:00","ends_at":"2099-01-18T14:55:00+09:00"}
+    ]'::jsonb
+  );
+  v_event uuid;
+  v_other uuid;       -- 先生Bの案件
+  v_other_slot uuid;
+  v_c uuid[];         -- 園児
+  v_s uuid[];         -- 枠
+  v_version integer;
+  v_seed text;
+  v_sql text;
+  v_survey jsonb;
+begin
+  insert into auth.users (id) values (a), (b);
+
+  -- 作成
+  v_event := pg_temp.run_as('authenticated', a, format('select public.create_event(%L)', v_settings));
+  v_other := pg_temp.run_as('authenticated', b, format('select public.create_event(%L)', v_settings));
+  select array_agg(s.id order by s.starts_at) into v_s from public.slots s where s.event_id = v_event;
+  select s.id into v_other_slot from public.slots s where s.event_id = v_other limit 1;
+  perform pg_temp.expect('枠の数', cardinality(v_s)::text, '3');
+  perform pg_temp.expect('放置時の自動終了',
+    (select (e.auto_end_at = '2099-02-17T00:00:00+09:00')::text from public.events e where e.id = v_event), 'true');
+
+  -- 設定と矛盾する枠は保存できない（長さ・時間帯の外・準備時間の不足・重なり・過去の日付）
+  foreach v_sql in array array[
+    '[{"starts_at":"2099-01-18T14:00:00+09:00","ends_at":"2099-01-18T14:20:00+09:00"}]',
+    '[{"starts_at":"2099-01-18T14:50:00+09:00","ends_at":"2099-01-18T15:05:00+09:00"}]',
+    '[{"starts_at":"2099-01-18T14:00:00+09:00","ends_at":"2099-01-18T14:15:00+09:00"},
+      {"starts_at":"2099-01-18T14:15:00+09:00","ends_at":"2099-01-18T14:30:00+09:00"}]',
+    '[{"starts_at":"2099-01-18T14:00:00+09:00","ends_at":"2099-01-18T14:15:00+09:00"},
+      {"starts_at":"2099-01-18T14:10:00+09:00","ends_at":"2099-01-18T14:25:00+09:00"}]',
+    '[{"starts_at":"2020-01-18T14:00:00+09:00","ends_at":"2020-01-18T14:15:00+09:00"}]'
+  ] loop
+    perform pg_temp.expect('矛盾する枠 ' || v_sql,
+      pg_temp.error_as('authenticated', a, format('select public.create_event(%L)',
+        v_settings || jsonb_build_object('slots', v_sql::jsonb))),
+      'invalid_settings');
+  end loop;
+
+  -- 準備時間0分なら、すき間なく並ぶ枠を保存できる。
+  perform pg_temp.expect('準備時間0分', pg_temp.error_as('authenticated', a, format('select public.create_event(%L)',
+    v_settings || '{"buffer_minutes": 0, "slots": [
+      {"starts_at":"2099-01-18T14:00:00+09:00","ends_at":"2099-01-18T14:15:00+09:00"},
+      {"starts_at":"2099-01-18T14:15:00+09:00","ends_at":"2099-01-18T14:30:00+09:00"}
+    ]}')), 'ok');
+
+  -- 名簿
+  perform pg_temp.run_as('authenticated', a, format(
+    'select public.add_children(%L, array[''テスト園児01'', ''テスト園児02'', ''テスト園児03''])', v_event));
+  select array_agg(c.id order by c.name) into v_c from public.children c where c.event_id = v_event;
+  perform pg_temp.expect('空の氏名', pg_temp.error_as('authenticated', a,
+    format('select public.add_children(%L, array['' ''])', v_event)), 'invalid_name');
+
+  -- URLの発行。準備中は開いても利用できない。
+  perform pg_temp.run_as('authenticated', a, format('select public.issue_access_links(%L, %L)', v_event,
+    (select jsonb_agg(jsonb_build_object('child_id', c.id, 'token_hash', pg_temp.hash_of(c.name)))
+     from public.children c where c.event_id = v_event)));
+  perform pg_temp.expect('準備中のURL', pg_temp.run_as('service_role', null,
+    format('select public.get_survey(%L)', pg_temp.hash_of('テスト園児01'))), null);
+
+  -- 他人の案件・園児は、読めず、どの関数でも操作できない。
+  perform pg_temp.expect('他人からは見えない', pg_temp.run_as('authenticated', b, format(
+    'select (select count(*) from public.events where id = %1$L)'
+    || ' + (select count(*) from public.children where event_id = %1$L)'
+    || ' + (select count(*) from public.slots where event_id = %1$L)'
+    || ' + (select count(id) from public.access_links where event_id = %1$L)', v_event)), '0');
+  foreach v_sql in array array[
+    format('select public.update_event_settings(%L, %L)', v_event, v_settings),
+    format('select public.rename_event(%L, ''x'', ''x'')', v_event),
+    format('select public.extend_answer_deadline(%L, now())', v_event),
+    format('select public.start_collecting(%L)', v_event),
+    format('select public.delete_event(%L)', v_event),
+    format('select public.add_children(%L, array[''x''])', v_event),
+    format('select public.rename_child(%L, ''x'')', v_c[1]),
+    format('select public.delete_child(%L)', v_c[1]),
+    format('select public.set_child_excluded(%L, true)', v_c[1]),
+    format('select public.issue_access_links(%L, ''[]'')', v_event),
+    format('select public.set_link_distributed(%L, true)', v_c[1]),
+    format('select public.start_adjusting(%L)', v_event),
+    format('select public.save_auto_schedule(%L, 0, ''[]'', 1)', v_event),
+    format('select public.save_manual_assignments(%L, 0, ''[]'')', v_event),
+    format('select public.confirm_schedule(%L, 0)', v_event),
+    format('select public.end_event(%L)', v_event)
+  ] loop
+    perform pg_temp.expect('他人の操作 ' || v_sql, pg_temp.error_as('authenticated', b, v_sql), 'not_found');
+    perform pg_temp.expect('未ログインの操作 ' || v_sql,
+      pg_temp.error_as('anon', null, v_sql), 'permission_denied');
+  end loop;
+  perform pg_temp.expect('直接の書き込み', pg_temp.error_as('authenticated', a,
+    'update public.events set status = ''confirmed'''), 'permission_denied');
+
+  -- 受付開始。以後、設定は変えられない。
+  perform pg_temp.expect('枠が足りない開始', pg_temp.error_as('authenticated', a, format(
+    'select public.start_collecting(public.create_event(%L))', v_settings || '{"slots":[]}')), 'not_enough_slots');
+  perform pg_temp.run_as('authenticated', a, format('select public.start_collecting(%L)', v_event));
+  perform pg_temp.expect('受付後の設定変更', pg_temp.error_as('authenticated', a,
+    format('select public.update_event_settings(%L, %L)', v_event, v_settings)), 'invalid_status');
+  perform pg_temp.expect('締切前の調整開始', pg_temp.error_as('authenticated', a,
+    format('select public.start_adjusting(%L)', v_event)), 'deadline_not_passed');
+
+  -- 保護者の閲覧：自分の子どもの情報だけが返る。
+  v_survey := pg_temp.run_as('service_role', null,
+    format('select public.get_survey(%L)', pg_temp.hash_of('テスト園児01')));
+  perform pg_temp.expect('受付中の表示', v_survey ->> 'view', 'open');
+  perform pg_temp.expect('自分の名前', v_survey ->> 'child_name', 'テスト園児01');
+  perform pg_temp.expect('他の園児の名前が含まれない', (v_survey::text like '%園児02%')::text, 'false');
+  perform pg_temp.expect('存在しないURL', pg_temp.run_as('service_role', null,
+    format('select public.get_survey(%L)', pg_temp.hash_of('存在しない'))), null);
+
+  -- 保護者の回答：件数・重複・他の案件の枠を拒否する。
+  foreach v_sql in array array[
+    '{}', format('{%s,%s,%s}', v_s[1], v_s[2], v_s[3])
+  ] loop
+    perform pg_temp.expect('希望の件数 ' || v_sql, pg_temp.error_as('service_role', null,
+      format('select public.submit_response(%L, %L)', pg_temp.hash_of('テスト園児01'), v_sql)), 'invalid_choice_count');
+  end loop;
+  foreach v_sql in array array[
+    format('{%s,%s}', v_s[1], v_s[1]), format('{%s}', v_other_slot), format('{%s,NULL}', v_s[1])
+  ] loop
+    perform pg_temp.expect('希望の内容 ' || v_sql, pg_temp.error_as('service_role', null,
+      format('select public.submit_response(%L, %L)', pg_temp.hash_of('テスト園児01'), v_sql)), 'invalid_choices');
+  end loop;
+
+  -- 園児01は枠1→枠2、園児02は枠1を希望。01は送り直して置き換える。
+  foreach v_sql in array array[format('{%s}', v_s[3]), format('{%s,%s}', v_s[1], v_s[2])] loop
+    perform pg_temp.run_as('service_role', null,
+      format('select public.submit_response(%L, %L)', pg_temp.hash_of('テスト園児01'), v_sql));
+  end loop;
+  perform pg_temp.run_as('service_role', null,
+    format('select public.submit_response(%L, %L)', pg_temp.hash_of('テスト園児02'), format('{%s}', v_s[1])));
+  perform pg_temp.expect('送り直した回答', (
+    select string_agg(array_position(v_s, r.slot_id)::text, ',' order by r.rank)
+    from public.response_choices r where r.child_id = v_c[1]), '1,2');
+
+  -- URLの再発行：旧URLは使えず、新URLは使え、回答は残る。
+  perform pg_temp.run_as('authenticated', a, format('select public.set_link_distributed(%L, true)', v_c[1]));
+  perform pg_temp.run_as('authenticated', a, format('select public.issue_access_links(%L, %L)', v_event,
+    jsonb_build_array(jsonb_build_object('child_id', v_c[1], 'token_hash', pg_temp.hash_of('新01')))));
+  perform pg_temp.expect('旧URLの閲覧', pg_temp.run_as('service_role', null,
+    format('select public.get_survey(%L)', pg_temp.hash_of('テスト園児01'))), null);
+  perform pg_temp.expect('旧URLの回答', pg_temp.error_as('service_role', null,
+    format('select public.submit_response(%L, %L)', pg_temp.hash_of('テスト園児01'), format('{%s}', v_s[1]))), 'link_unavailable');
+  v_survey := pg_temp.run_as('service_role', null, format('select public.get_survey(%L)', pg_temp.hash_of('新01')));
+  perform pg_temp.expect('新URLの回答', jsonb_array_length(v_survey -> 'choices')::text, '2');
+  perform pg_temp.expect('再発行すると未配布に戻る', (
+    select count(*)::text from public.access_links l
+    where l.child_id = v_c[1] and l.revoked_at is null and l.distributed_at is null), '1');
+
+  -- 対象外にするとURLが使えず、戻すと使える。
+  perform pg_temp.run_as('authenticated', a, format('select public.set_child_excluded(%L, true)', v_c[2]));
+  perform pg_temp.expect('対象外のURL', pg_temp.run_as('service_role', null,
+    format('select public.get_survey(%L)', pg_temp.hash_of('テスト園児02'))), null);
+  perform pg_temp.run_as('authenticated', a, format('select public.set_child_excluded(%L, false)', v_c[2]));
+
+  -- 締切後（時刻は変えられないため、締切を過去にする）
+  update public.events e set answer_deadline = '2020-01-01T00:00:00Z' where e.id = v_event;
+  perform pg_temp.expect('締切後の回答', pg_temp.error_as('service_role', null,
+    format('select public.submit_response(%L, %L)', pg_temp.hash_of('新01'), format('{%s}', v_s[1]))), 'deadline_passed');
+  v_survey := pg_temp.run_as('service_role', null, format('select public.get_survey(%L)', pg_temp.hash_of('新01')));
+  perform pg_temp.expect('締切後の表示', v_survey ->> 'view', 'closed');
+  perform pg_temp.expect('締切後は枠を返さない', jsonb_array_length(v_survey -> 'slots')::text, '0');
+
+  -- 調整
+  perform pg_temp.run_as('authenticated', a, format('select public.start_adjusting(%L)', v_event));
+  select e.schedule_version, e.lottery_seed into v_version, v_seed from public.events e where e.id = v_event;
+  perform pg_temp.expect('シードが作られる', (length(v_seed) > 0)::text, 'true');
+  perform pg_temp.expect('希望外の自動割り当て', pg_temp.error_as('authenticated', a, format(
+    'select public.save_auto_schedule(%L, %s, %L, 1)', v_event, v_version,
+    jsonb_build_array(jsonb_build_object('child_id', v_c[2], 'slot_id', v_s[2])))), 'invalid_assignment');
+  v_sql := format('select public.save_auto_schedule(%L, %s, %L, 1)', v_event, v_version, jsonb_build_array(
+    jsonb_build_object('child_id', v_c[1], 'slot_id', v_s[2]),
+    jsonb_build_object('child_id', v_c[2], 'slot_id', v_s[1])));
+  v_version := pg_temp.run_as('authenticated', a, v_sql);
+  perform pg_temp.expect('実行の記録', (
+    select format('%s,%s,%s', r.assigned_count, r.unassigned_count, r.rank_total)
+    from public.adjustment_runs r where r.event_id = v_event and r.seed = v_seed), '2,0,3');
+  perform pg_temp.expect('古い画面からの保存', pg_temp.error_as('authenticated', a, v_sql), 'schedule_changed');
+  v_survey := pg_temp.run_as('service_role', null, format('select public.get_survey(%L)', pg_temp.hash_of('新01')));
+  perform pg_temp.expect('確定前は日時を見せない', v_survey ->> 'meeting', null);
+
+  -- 手動修正
+  perform pg_temp.expect('未割り当てがいる確定', pg_temp.error_as('authenticated', a,
+    format('select public.confirm_schedule(%L, %s)', v_event, v_version)), 'unassigned_children');
+  v_sql := 'select public.save_manual_assignments(%L, %s, %L)';
+  perform pg_temp.expect('合意のない希望外', pg_temp.error_as('authenticated', a, format(v_sql, v_event, v_version,
+    jsonb_build_array(jsonb_build_object('child_id', v_c[3], 'slot_id', v_s[3])))), 'agreement_required');
+  perform pg_temp.expect('使用中の枠', pg_temp.error_as('authenticated', a, format(v_sql, v_event, v_version,
+    jsonb_build_array(jsonb_build_object('child_id', v_c[3], 'slot_id', v_s[1], 'is_agreed', true)))), 'slot_taken');
+  perform pg_temp.expect('他の案件の枠', pg_temp.error_as('authenticated', a, format(v_sql, v_event, v_version,
+    jsonb_build_array(jsonb_build_object('child_id', v_c[3], 'slot_id', v_other_slot, 'is_agreed', true)))), 'invalid_assignment');
+  v_version := pg_temp.run_as('authenticated', a, format(v_sql, v_event, v_version,
+    jsonb_build_array(jsonb_build_object('child_id', v_c[3], 'slot_id', v_s[3], 'is_agreed', true))));
+  -- 園児01と02の枠を入れ替える（02には希望外のため、合意が必要）。
+  v_version := pg_temp.run_as('authenticated', a, format(v_sql, v_event, v_version, jsonb_build_array(
+    jsonb_build_object('child_id', v_c[1], 'slot_id', v_s[1]),
+    jsonb_build_object('child_id', v_c[2], 'slot_id', v_s[2], 'is_agreed', true))));
+  perform pg_temp.expect('入れ替えの結果', (
+    select string_agg(format('%s:%s', array_position(v_s, x.slot_id), coalesce(x.choice_rank::text, '希望外')), ' '
+      order by x.slot_id = v_s[2], x.slot_id = v_s[3])
+    from public.assignments x where x.event_id = v_event), '1:1 3:希望外 2:希望外');
+
+  -- 確定
+  perform pg_temp.run_as('authenticated', a, format('select public.confirm_schedule(%L, %s)', v_event, v_version));
+  perform pg_temp.expect('確定後の自動終了', (
+    select (e.auto_end_at = '2099-01-25T00:00:00+09:00')::text from public.events e where e.id = v_event), 'true');
+  perform pg_temp.expect('確定後の手動修正', pg_temp.error_as('authenticated', a,
+    format(v_sql, v_event, v_version, '[]')), 'invalid_status');
+  perform pg_temp.expect('確定後の対象外', pg_temp.error_as('authenticated', a,
+    format('select public.set_child_excluded(%L, true)', v_c[1])), 'invalid_status');
+  v_survey := pg_temp.run_as('service_role', null, format('select public.get_survey(%L)', pg_temp.hash_of('新01')));
+  perform pg_temp.expect('確定日時の表示',
+    ((v_survey #>> '{meeting,starts_at}')::timestamptz = '2099-01-18T14:00:00+09:00')::text, 'true');
+
+  -- 手動終了
+  perform pg_temp.run_as('authenticated', a, format('select public.end_event(%L)', v_event));
+  perform pg_temp.expect('終了後のURL', pg_temp.run_as('service_role', null,
+    format('select public.get_survey(%L)', pg_temp.hash_of('新01'))), null);
+  perform pg_temp.expect('終了後のURLはすべて無効', (
+    select count(*)::text from public.access_links l where l.event_id = v_event and l.revoked_at is null), '0');
+  perform pg_temp.expect('終了後の操作', pg_temp.error_as('authenticated', a,
+    format('select public.rename_child(%L, ''x'')', v_c[1])), 'event_ended');
+  perform pg_temp.expect('終了後も先生は見られる', pg_temp.run_as('authenticated', a,
+    format('select count(*) from public.children where event_id = %L', v_event)), '3');
+end
+$test$;
+
+------------------------------------------------------------------------------
+-- 3. 受付中・調整中の中止（先生Aが新しい案件を作る）
+------------------------------------------------------------------------------
+
+do $test$
+declare
+  a constant uuid := '00000000-0000-4000-8000-0000000000a1';
+  v_event uuid;
+  v_child uuid;
+  v_slot uuid;
+  v_status text;
+  v_hash text;
+begin
+  foreach v_status in array array['preparing', 'collecting', 'adjusting'] loop
+    v_hash := pg_temp.hash_of('中止 ' || v_status);
+    v_event := pg_temp.run_as('authenticated', a, $sql$
+      select public.create_event('{
+        "title": "テスト面談", "class_name": "テスト組", "answer_deadline": "2099-01-12T17:00:00+09:00",
+        "meeting_minutes": 15, "buffer_minutes": 0, "max_choices": 1, "required_choices": 1,
+        "days": [{"date":"2099-01-18","start_time":"14:00","end_time":"15:00","breaks":[]}],
+        "slots": [{"starts_at":"2099-01-18T14:00:00+09:00","ends_at":"2099-01-18T14:15:00+09:00"}]
+      }')
+    $sql$);
+    select s.id into v_slot from public.slots s where s.event_id = v_event;
+    perform pg_temp.run_as('authenticated', a, format('select public.add_children(%L, array[''テスト園児21''])', v_event));
+    select c.id into v_child from public.children c where c.event_id = v_event;
+    perform pg_temp.run_as('authenticated', a, format('select public.issue_access_links(%L, %L)', v_event,
+      jsonb_build_array(jsonb_build_object('child_id', v_child, 'token_hash', v_hash))));
+
+    if v_status = 'preparing' then
+      -- 準備中は中止ではなく削除する。
+      perform pg_temp.expect('準備中の中止', pg_temp.error_as('authenticated', a,
+        format('select public.end_event(%L)', v_event)), 'invalid_status');
+      perform pg_temp.run_as('authenticated', a, format('select public.delete_event(%L)', v_event));
+      perform pg_temp.expect('準備中の削除', (
+        select count(*)::text from public.children c where c.event_id = v_event), '0');
+      continue;
+    end if;
+
+    perform pg_temp.run_as('authenticated', a, format('select public.start_collecting(%L)', v_event));
+    if v_status = 'adjusting' then
+      update public.events e set answer_deadline = '2020-01-01T00:00:00Z' where e.id = v_event;
+      perform pg_temp.run_as('authenticated', a, format('select public.start_adjusting(%L)', v_event));
+    end if;
+    perform pg_temp.expect('中止前のURL ' || v_status, (pg_temp.run_as('service_role', null,
+      format('select public.get_survey(%L)', v_hash)) is not null)::text, 'true');
+
+    perform pg_temp.run_as('authenticated', a, format('select public.end_event(%L)', v_event));
+
+    -- 開いたままの画面（Cookie）も、毎回同じハッシュで照合されるため使えなくなる。
+    perform pg_temp.expect('中止後の閲覧 ' || v_status, pg_temp.run_as('service_role', null,
+      format('select public.get_survey(%L)', v_hash)), null);
+    perform pg_temp.expect('中止後の回答 ' || v_status, pg_temp.error_as('service_role', null,
+      format('select public.submit_response(%L, %L)', v_hash, format('{%s}', v_slot))), 'link_unavailable');
+    perform pg_temp.expect('中止後のURL発行 ' || v_status, pg_temp.error_as('authenticated', a,
+      format('select public.issue_access_links(%L, ''[]'')', v_event)), 'event_ended');
+    perform pg_temp.expect('中止から30日後に削除 ' || v_status, (
+      select (e.purge_at = ((now() at time zone 'Asia/Tokyo')::date + 30)::timestamp at time zone 'Asia/Tokyo')::text
+      from public.events e where e.id = v_event), 'true');
+    perform pg_temp.expect('中止後も先生は見られる ' || v_status, pg_temp.run_as('authenticated', a,
+      format('select count(*) from public.children where event_id = %L', v_event)), '1');
+  end loop;
+end
+$test$;
+
+-- 案件が残っている先生のアカウントは削除できない。
+do $test$
+declare
+  v_result text := '削除できた';
+begin
+  begin
+    delete from auth.users u where u.id = '00000000-0000-4000-8000-0000000000a1';
+  exception when foreign_key_violation or restrict_violation then
+    v_result := '拒否';
+  end;
+  perform pg_temp.expect('案件が残る先生の削除', v_result, '拒否');
+end
+$test$;
+
+------------------------------------------------------------------------------
+-- 4. 自動終了・自動削除（先生Bの案件を使う）
+------------------------------------------------------------------------------
+
+do $test$
+declare
+  b constant uuid := '00000000-0000-4000-8000-0000000000b1';
+  v_event uuid;
+  v_child uuid;
+begin
+  select e.id into v_event from public.events e where e.owner_id = b;
+  perform pg_temp.run_as('authenticated', b, format('select public.add_children(%L, array[''テスト園児11''])', v_event));
+  select c.id into v_child from public.children c where c.event_id = v_event;
+  perform pg_temp.run_as('authenticated', b, format('select public.issue_access_links(%L, %L)', v_event,
+    jsonb_build_array(jsonb_build_object('child_id', v_child, 'token_hash', pg_temp.hash_of('テスト園児11')))));
+  perform pg_temp.run_as('authenticated', b, format('select public.start_collecting(%L)', v_event));
+
+  -- 自動終了の期限を過ぎた。定期実行の前でも、URLも操作も使えない。先生は見られる。
+  update public.events e set auto_end_at = now() - interval '1 day' where e.id = v_event;
+  perform pg_temp.expect('自動終了後のURL', pg_temp.run_as('service_role', null,
+    format('select public.get_survey(%L)', pg_temp.hash_of('テスト園児11'))), null);
+  perform pg_temp.expect('自動終了後の操作', pg_temp.error_as('authenticated', b,
+    format('select public.rename_child(%L, ''x'')', v_child)), 'event_ended');
+  perform pg_temp.expect('自動終了後も先生は見られる', pg_temp.run_as('authenticated', b,
+    format('select count(*) from public.children where event_id = %L', v_event)), '1');
+
+  -- 定期実行は、本来の終了時点を記録する。
+  perform pg_temp.assert_safe_to_test();
+  perform private.run_daily_maintenance();
+  perform pg_temp.expect('定期実行で終了', (
+    select (e.status = 'ended' and e.ended_at = now() - interval '1 day')::text
+    from public.events e where e.id = v_event), 'true');
+
+  -- 削除の期限を過ぎた。定期実行の前でも、先生からも見えない（E20）。
+  update public.events e
+  set auto_end_at = now() - interval '40 days', ended_at = now() - interval '40 days'
+  where e.id = v_event;
+  perform pg_temp.expect('削除期限後は見えない', pg_temp.run_as('authenticated', b, format(
+    'select (select count(*) from public.events where id = %1$L)'
+    || ' + (select count(*) from public.children where event_id = %1$L)'
+    || ' + (select count(*) from public.slots where event_id = %1$L)', v_event)), '0');
+  perform pg_temp.expect('削除期限後の操作', pg_temp.error_as('authenticated', b,
+    format('select public.rename_child(%L, ''x'')', v_child)), 'not_found');
+
+  -- 定期実行で、関連データもすべて消える（T20）。期限前の案件は残る。
+  perform pg_temp.assert_safe_to_test();
+  perform private.run_daily_maintenance();
+  perform pg_temp.expect('定期実行で削除', (
+    select (select count(*) from public.events e where e.id = v_event)
+      + (select count(*) from public.children c where c.event_id = v_event)
+      + (select count(*) from public.slots s where s.event_id = v_event)
+      + (select count(*) from public.access_links l where l.event_id = v_event))::text, '0');
+  perform pg_temp.expect('期限前の案件は残る', (
+    select (count(*) > 0)::text from public.events e
+    where e.owner_id = '00000000-0000-4000-8000-0000000000a1'), 'true');
+end
+$test$;
+
+rollback;

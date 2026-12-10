@@ -1,0 +1,70 @@
+// マイグレーションとSQLテストを、PC内だけで動くPostgreSQL（PGlite）で実行する。
+// クラウドDBには接続しない。使い方は docs/sql-testing.md を参照。
+//
+// PGliteはこのプロジェクトの依存関係に含まれないため、一時フォルダにコピーして実行する。
+import { readdirSync, readFileSync } from "node:fs";
+import { PGlite } from "@electric-sql/pglite";
+import { btree_gist } from "@electric-sql/pglite/contrib/btree_gist";
+
+const projectDir = process.argv[2];
+if (!projectDir) {
+  console.error("使い方: node run-pglite.mjs <プロジェクトのフォルダ>");
+  process.exit(1);
+}
+
+// Supabaseの初期状態の簡易的な再現。緩い初期権限も再現し、取り消し漏れを見つける。
+const SUPABASE_SETUP = `
+  create role anon nologin;
+  create role authenticated nologin;
+  create role service_role nologin bypassrls;
+  create schema extensions;
+  create schema auth;
+  grant usage on schema public, extensions, auth to anon, authenticated, service_role;
+  create table auth.users (id uuid primary key);
+  create function auth.uid() returns uuid language sql stable as $$
+    select nullif(current_setting('request.jwt.claims', true)::jsonb ->> 'sub', '')::uuid
+  $$;
+  alter default privileges in schema public
+    grant all on tables to anon, authenticated, service_role;
+  alter default privileges in schema public
+    grant all on functions to anon, authenticated, service_role;
+`;
+
+function readSqlFiles(folder) {
+  const dir = `${projectDir}/supabase/${folder}`;
+  return readdirSync(dir)
+    .filter((name) => name.endsWith(".sql"))
+    .sort()
+    .map((name) => ({ name, sql: readFileSync(`${dir}/${name}`, "utf8") }));
+}
+
+async function runStep(label, action) {
+  try {
+    await action();
+    console.log(`成功: ${label}`);
+  } catch (error) {
+    console.error(`失敗: ${label}\n${error.message}\n${error.where ?? ""}`);
+    process.exit(1);
+  }
+}
+
+const db = new PGlite({ extensions: { btree_gist } });
+console.log((await db.query("show server_version")).rows[0].server_version);
+
+await runStep("Supabaseの初期状態の再現", () => db.exec(SUPABASE_SETUP));
+for (const { name, sql } of readSqlFiles("migrations")) {
+  await runStep(name, () => db.exec(`begin;\n${sql}\ncommit;`));
+}
+
+// テスト専用の環境だと宣言する。宣言がなければ、テストは中止される。
+await db.exec("set meeting_scheduler.test_environment = 'on'");
+for (const { name, sql } of readSqlFiles("tests")) {
+  await runStep(name, () => db.exec(sql));
+}
+
+await runStep("テストのデータが残っていないこと", async () => {
+  const { rows } = await db.query(
+    "select (select count(*) from public.events) + (select count(*) from auth.users) as count",
+  );
+  if (Number(rows[0].count) !== 0) throw new Error("データが残っています。");
+});
