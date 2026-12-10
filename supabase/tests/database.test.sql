@@ -118,7 +118,7 @@ end
 $$;
 
 select pg_temp.expect(
-  'token_hash は先生も読めない',
+  'token_hash は管理者も読めない',
   has_column_privilege('authenticated', 'public.access_links', 'token_hash', 'SELECT')::text,
   'false'
 );
@@ -158,7 +158,7 @@ from pg_proc p
 where p.pronamespace in ('public'::regnamespace, 'private'::regnamespace)
   and p.prorettype <> 'event_trigger'::regtype;
 
--- 先生が実行できる関数は、必ず案件をロックして所有者を確認する。
+-- 管理者が実行できる関数は、必ず案件をロックして所有者を確認する。
 -- 新しい案件を作る create_event だけは、ログイン中かを確認する。
 select pg_temp.expect(
   '所有者の確認 ' || p.proname,
@@ -185,14 +185,14 @@ drop table public.rls_auto_enable_check;
 
 do $test$
 declare
-  a constant uuid := '00000000-0000-4000-8000-0000000000a1'; -- 先生A（所有者）
-  b constant uuid := '00000000-0000-4000-8000-0000000000b1'; -- 先生B（他人）
+  a constant uuid := '00000000-0000-4000-8000-0000000000a1'; -- 管理者A（施設A）
+  b constant uuid := '00000000-0000-4000-8000-0000000000b1'; -- 管理者B（別の施設）
   v_settings jsonb := jsonb_build_object(
     'title', 'テスト面談', 'class_name', 'テスト組',
     'answer_deadline', '2099-01-12T17:00:00+09:00',
     'meeting_minutes', 15, 'buffer_minutes', 5,
     'max_choices', 2, 'required_choices', 1,
-    'days', '[{"date":"2099-01-18","start_time":"14:00","end_time":"15:00","breaks":[]}]'::jsonb,
+    'days', '[{"date":"2099-01-18","start_time":"14:00","end_time":"15:00","breaks":[{"start_time":"14:55","end_time":"15:00"}]}]'::jsonb,
     'slots', '[
       {"starts_at":"2099-01-18T14:00:00+09:00","ends_at":"2099-01-18T14:15:00+09:00"},
       {"starts_at":"2099-01-18T14:20:00+09:00","ends_at":"2099-01-18T14:35:00+09:00"},
@@ -200,7 +200,7 @@ declare
     ]'::jsonb
   );
   v_event uuid;
-  v_other uuid;       -- 先生Bの案件
+  v_other uuid;       -- 管理者Bの案件
   v_other_slot uuid;
   v_c uuid[];         -- 園児
   v_s uuid[];         -- 枠
@@ -208,6 +208,8 @@ declare
   v_seed text;
   v_sql text;
   v_expected text;
+  v_table text;
+  v_class_event uuid; -- 管理者Aの、別のクラスの案件
   v_survey jsonb;
 begin
   insert into auth.users (id) values (a), (b);
@@ -250,6 +252,17 @@ begin
   select array_agg(c.id order by c.name) into v_c from public.children c where c.event_id = v_event;
   perform pg_temp.expect('空の氏名', pg_temp.error_as('authenticated', a,
     format('select public.add_children(%L, array['' ''])', v_event)), 'invalid_name');
+
+  -- 1つのアカウントで、別のクラスの案件も管理できる（時間帯が同じでもよい）。
+  v_class_event := pg_temp.run_as('authenticated', a, format('select public.create_event(%L)',
+    v_settings || '{"class_name": "テスト別組"}'));
+  perform pg_temp.run_as('authenticated', a, format(
+    'select public.add_children(%L, array[''テスト園児01''])', v_class_event));
+  perform pg_temp.expect('別のクラスの案件も見える', pg_temp.run_as('authenticated', a, format(
+    'select count(*) from public.events where id in (%L, %L)', v_event, v_class_event)), '2');
+  perform pg_temp.expect('名簿はクラスごとに別', pg_temp.run_as('authenticated', a, format(
+    'select (select count(*) from public.children where event_id = %L) * 10'
+    || ' + (select count(*) from public.children where event_id = %L)', v_event, v_class_event)), '31');
 
   -- 入力値の検証：空・長すぎる・形式の誤り・他の案件のデータを拒否する。
   for v_sql, v_expected in
@@ -455,13 +468,23 @@ begin
     select count(*)::text from public.access_links l where l.event_id = v_event and l.revoked_at is null), '0');
   perform pg_temp.expect('終了後の操作', pg_temp.error_as('authenticated', a,
     format('select public.rename_child(%L, ''x'')', v_c[1])), 'event_ended');
-  perform pg_temp.expect('終了後も先生は見られる', pg_temp.run_as('authenticated', a,
+  -- 施設間の分離：案件に関連するすべてのテーブルで、自分には見え、別の施設には見えない。
+  foreach v_table in array array[
+    'event_days', 'event_breaks', 'slots', 'children', 'access_links',
+    'responses', 'response_choices', 'assignments', 'adjustment_runs'
+  ] loop
+    v_sql := format('select count(event_id) > 0 from public.%I where event_id = %L', v_table, v_event);
+    perform pg_temp.expect('自分の施設のデータ ' || v_table, pg_temp.run_as('authenticated', a, v_sql)::boolean::text, 'true');
+    perform pg_temp.expect('別の施設のデータ ' || v_table, pg_temp.run_as('authenticated', b, v_sql)::boolean::text, 'false');
+  end loop;
+
+  perform pg_temp.expect('終了後も管理者は見られる', pg_temp.run_as('authenticated', a,
     format('select count(*) from public.children where event_id = %L', v_event)), '3');
 end
 $test$;
 
 ------------------------------------------------------------------------------
--- 3. 受付中・調整中の中止（先生Aが新しい案件を作る）
+-- 3. 受付中・調整中の中止（管理者Aが新しい案件を作る）
 ------------------------------------------------------------------------------
 
 do $test$
@@ -519,13 +542,13 @@ begin
     perform pg_temp.expect('中止から30日後に削除 ' || v_status, (
       select (e.purge_at = ((now() at time zone 'Asia/Tokyo')::date + 30)::timestamp at time zone 'Asia/Tokyo')::text
       from public.events e where e.id = v_event), 'true');
-    perform pg_temp.expect('中止後も先生は見られる ' || v_status, pg_temp.run_as('authenticated', a,
+    perform pg_temp.expect('中止後も管理者は見られる ' || v_status, pg_temp.run_as('authenticated', a,
       format('select count(*) from public.children where event_id = %L', v_event)), '1');
   end loop;
 end
 $test$;
 
--- 案件が残っている先生のアカウントは削除できない。
+-- 案件が残っている管理者のアカウントは削除できない。
 do $test$
 declare
   v_result text := '削除できた';
@@ -535,12 +558,12 @@ begin
   exception when foreign_key_violation or restrict_violation then
     v_result := '拒否';
   end;
-  perform pg_temp.expect('案件が残る先生の削除', v_result, '拒否');
+  perform pg_temp.expect('案件が残る管理者の削除', v_result, '拒否');
 end
 $test$;
 
 ------------------------------------------------------------------------------
--- 4. 自動終了・自動削除（先生Bの案件を使う）
+-- 4. 自動終了・自動削除（管理者Bの案件を使う）
 ------------------------------------------------------------------------------
 
 do $test$
@@ -556,13 +579,13 @@ begin
     jsonb_build_array(jsonb_build_object('child_id', v_child, 'token_hash', pg_temp.hash_of('テスト園児11')))));
   perform pg_temp.run_as('authenticated', b, format('select public.start_collecting(%L)', v_event));
 
-  -- 自動終了の期限を過ぎた。定期実行の前でも、URLも操作も使えない。先生は見られる。
+  -- 自動終了の期限を過ぎた。定期実行の前でも、URLも操作も使えない。管理者は見られる。
   update public.events e set auto_end_at = now() - interval '1 day' where e.id = v_event;
   perform pg_temp.expect('自動終了後のURL', pg_temp.run_as('service_role', null,
     format('select public.get_survey(%L)', pg_temp.hash_of('テスト園児11'))), null);
   perform pg_temp.expect('自動終了後の操作', pg_temp.error_as('authenticated', b,
     format('select public.rename_child(%L, ''x'')', v_child)), 'event_ended');
-  perform pg_temp.expect('自動終了後も先生は見られる', pg_temp.run_as('authenticated', b,
+  perform pg_temp.expect('自動終了後も管理者は見られる', pg_temp.run_as('authenticated', b,
     format('select count(*) from public.children where event_id = %L', v_event)), '1');
 
   -- 定期実行は、本来の終了時点を記録する。
@@ -572,7 +595,7 @@ begin
     select (e.status = 'ended' and e.ended_at = now() - interval '1 day')::text
     from public.events e where e.id = v_event), 'true');
 
-  -- 削除の期限を過ぎた。定期実行の前でも、先生からも見えない（E20）。
+  -- 削除の期限を過ぎた。定期実行の前でも、管理者からも見えない（E20）。
   update public.events e
   set auto_end_at = now() - interval '40 days', ended_at = now() - interval '40 days'
   where e.id = v_event;

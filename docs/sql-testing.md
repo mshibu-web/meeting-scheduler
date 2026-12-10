@@ -58,7 +58,7 @@ rm -rf "$WORK"
 | ----------------------------------- | -------------------------------------------------------------------------- |
 | ロール（anon など）                 | 同じ名前のロールを作る。`service_role` はRLSを素通りする設定にする         |
 | テーブル・関数の緩い初期権限        | 初期状態で全ロールに許可し、マイグレーションによる取り消しの漏れを見つける |
-| 先生のアカウント（`auth.users`）    | IDだけのテーブル                                                           |
+| 管理者のアカウント（`auth.users`）  | IDだけのテーブル                                                           |
 | ログイン中の利用者（`auth.uid()`）  | テストが設定した値（`request.jwt.claims`）を読む関数                       |
 | `extensions` スキーマ、`btree_gist` | 空のスキーマを作り、PGlite付属の拡張機能を使う                             |
 | RLSの自動有効化（`ensure_rls`）     | 同じ名前の関数とイベントトリガーを簡略化して作る                           |
@@ -87,7 +87,7 @@ cd C:/dev/meeting-scheduler
 npx supabase db query --remote --read-only "select (select count(*) from public.events) as events, (select count(*) from auth.users) as users"
 ```
 
-`users`（先生のアカウント数）を控えておく。
+`users`（管理者のアカウント数）を控えておく。
 
 ### 2. テストの実行
 

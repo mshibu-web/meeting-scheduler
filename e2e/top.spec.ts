@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-test("トップページから先生用ログインへ進める", async ({ page }) => {
+test("トップページから管理者ログインへ進める", async ({ page }) => {
   await page.goto("/");
 
   await expect(page).toHaveTitle("Meeting Scheduler");
@@ -9,7 +9,7 @@ test("トップページから先生用ログインへ進める", async ({ page 
     page.getByRole("heading", { name: "Meeting Scheduler" }),
   ).toBeVisible();
   await expect(
-    page.getByRole("link", { name: "先生用ログイン" }),
+    page.getByRole("link", { name: "管理者ログイン" }),
   ).toHaveAttribute("href", "/login");
 });
 
