@@ -29,7 +29,7 @@ npm install --ignore-scripts @electric-sql/pglite@0.3.16
 npm audit signatures        # 公式の署名を確認する
 
 # 3. 実行用のファイルをコピーして実行する
-cp "$PROJECT/supabase/tests/run-pglite.mjs" .
+cp "$PROJECT"/supabase/tests/*.mjs .
 node run-pglite.mjs "$PROJECT"
 
 # 4. 片付ける
@@ -46,7 +46,8 @@ rm -rf "$WORK"
 3. テスト環境だと宣言し、次のテストを実行する。どちらも最後に取り消す。
    - `database.test.sql`：権限、状態遷移、中止、期限、自動削除
    - `parity.test.sql`：アプリ側（`src/domain/parity.test.ts`）との判定の一致
-4. テストのデータが残っていないことを確かめる。
+4. 開発用DB専用の削除関数（[test-cleanup.md](test-cleanup.md)）を設置・テスト・撤去し、元の状態に戻ることと、3のテストが再び成功することを確かめる。
+5. テストのデータが残っていないことを確かめる。
 
 宣言（`meeting_scheduler.test_environment`）がない場合と、テスト用以外の面談案件がある場合は、テストは何もせずに中止する。
 

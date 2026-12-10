@@ -5,6 +5,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { PGlite } from "@electric-sql/pglite";
 import { btree_gist } from "@electric-sql/pglite/contrib/btree_gist";
+import { runTestCleanupSteps } from "./test-cleanup-steps.mjs";
 
 const projectDir = process.argv[2];
 if (!projectDir) {
@@ -20,7 +21,7 @@ const SUPABASE_SETUP = `
   create schema extensions;
   create schema auth;
   grant usage on schema public, extensions, auth to anon, authenticated, service_role;
-  create table auth.users (id uuid primary key);
+  create table auth.users (id uuid primary key, email text);
   create function auth.uid() returns uuid language sql stable as $$
     select nullif(current_setting('request.jwt.claims', true)::jsonb ->> 'sub', '')::uuid
   $$;
@@ -75,9 +76,16 @@ for (const { name, sql } of readSqlFiles("migrations")) {
 
 // テスト専用の環境だと宣言する。宣言がなければ、テストは中止される。
 await db.exec("set meeting_scheduler.test_environment = 'on'");
-for (const { name, sql } of readSqlFiles("tests")) {
-  await runStep(name, () => db.exec(sql));
+async function runSqlTests(note = "") {
+  for (const { name, sql } of readSqlFiles("tests")) {
+    await runStep(name + note, () => db.exec(sql));
+  }
 }
+await runSqlTests();
+
+// 開発用DB専用の削除関数。撤去した後も、元のテストがすべて成功することを確かめる。
+await runTestCleanupSteps({ db, projectDir, runStep });
+await runSqlTests("（撤去後）");
 
 await runStep("テストのデータが残っていないこと", async () => {
   const { rows } = await db.query(
