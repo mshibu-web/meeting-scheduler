@@ -28,6 +28,23 @@ const SUPABASE_SETUP = `
     grant all on tables to anon, authenticated, service_role;
   alter default privileges in schema public
     grant all on functions to anon, authenticated, service_role;
+
+  create function public.rls_auto_enable() returns event_trigger
+  language plpgsql security definer set search_path = pg_catalog as $$
+  declare
+    cmd record;
+  begin
+    for cmd in
+      select * from pg_event_trigger_ddl_commands()
+      where object_type = 'table' and schema_name = 'public'
+    loop
+      execute format('alter table %s enable row level security', cmd.objid::regclass);
+    end loop;
+  end
+  $$;
+  create event trigger ensure_rls on ddl_command_end
+    when tag in ('CREATE TABLE', 'CREATE TABLE AS', 'SELECT INTO')
+    execute function public.rls_auto_enable();
 `;
 
 function readSqlFiles(folder) {

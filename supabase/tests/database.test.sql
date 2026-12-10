@@ -130,7 +130,6 @@ select pg_temp.expect(
     select string_agg(p.proname, ' ' order by p.proname)
     from pg_proc p
     where p.pronamespace = 'public'::regnamespace
-      and p.prorettype <> 'event_trigger'::regtype
       and has_function_privilege(roles.role, p.oid, 'EXECUTE')
   ),
   roles.functions
@@ -158,6 +157,27 @@ select pg_temp.expect('search_path の固定 ' || p.proname, p.proconfig[1], 'se
 from pg_proc p
 where p.pronamespace in ('public'::regnamespace, 'private'::regnamespace)
   and p.prorettype <> 'event_trigger'::regtype;
+
+-- 先生が実行できる関数は、必ず案件をロックして所有者を確認する。
+-- 新しい案件を作る create_event だけは、ログイン中かを確認する。
+select pg_temp.expect(
+  '所有者の確認 ' || p.proname,
+  (p.prosrc like case
+    when p.proname = 'create_event' then '%auth.uid() is null%'
+    else '%private.lock\_%'
+  end)::text,
+  'true'
+)
+from pg_proc p
+where p.pronamespace = 'public'::regnamespace
+  and has_function_privilege('authenticated', p.oid, 'EXECUTE');
+
+-- 新しいテーブルのRLSは、自動で有効になる（Supabaseの ensure_rls）。
+create table public.rls_auto_enable_check (id integer);
+select pg_temp.expect('RLSの自動有効化', c.relrowsecurity::text, 'true')
+from pg_class c
+where c.oid = 'public.rls_auto_enable_check'::regclass;
+drop table public.rls_auto_enable_check;
 
 ------------------------------------------------------------------------------
 -- 2. 案件の作成から終了まで
@@ -187,6 +207,7 @@ declare
   v_version integer;
   v_seed text;
   v_sql text;
+  v_expected text;
   v_survey jsonb;
 begin
   insert into auth.users (id) values (a), (b);
@@ -229,6 +250,36 @@ begin
   select array_agg(c.id order by c.name) into v_c from public.children c where c.event_id = v_event;
   perform pg_temp.expect('空の氏名', pg_temp.error_as('authenticated', a,
     format('select public.add_children(%L, array['' ''])', v_event)), 'invalid_name');
+
+  -- 入力値の検証：空・長すぎる・形式の誤り・他の案件のデータを拒否する。
+  for v_sql, v_expected in
+    values
+      ('select public.create_event(null)', 'invalid_settings'),
+      ('select public.create_event(''[]'')', 'invalid_settings'),
+      (format('select public.update_event_settings(%L, null)', v_event), 'invalid_settings'),
+      (format('select public.update_event_settings(%L, %L)', v_event, v_settings || '{"days": 1}'), 'invalid_settings'),
+      (format('select public.update_event_settings(%L, %L)', v_event, v_settings || '{"max_choices": 6}'), 'invalid_settings'),
+      (format('select public.update_event_settings(%L, %L)', v_event, v_settings || '{"required_choices": 3}'), 'invalid_settings'),
+      (format('select public.update_event_settings(%L, %L)', v_event, v_settings || jsonb_build_object('title', repeat('あ', 101))), 'invalid_settings'),
+      (format('select public.rename_event(%L, null, ''x'')', v_event), 'invalid_name'),
+      (format('select public.rename_event(%L, repeat(''あ'', 101), ''x'')', v_event), 'invalid_name'),
+      (format('select public.rename_event(%L, repeat(''あ'', 100), repeat(''あ'', 51))', v_event), 'invalid_name'),
+      (format('select public.rename_event(%L, repeat(''あ'', 100), repeat(''あ'', 50))', v_event), 'ok'),
+      (format('select public.add_children(%L, array[null])', v_event), 'invalid_name'),
+      (format('select public.add_children(%L, array_fill(''x''::text, array[98]))', v_event), 'too_many_children'),
+      (format('select public.rename_child(%L, null)', v_c[1]), 'invalid_name'),
+      (format('select public.rename_child(%L, repeat(''あ'', 51))', v_c[1]), 'invalid_name'),
+      (format('select public.rename_child(null, ''x'')'), 'not_found'),
+      (format('select public.issue_access_links(%L, %L)', v_event,
+        jsonb_build_array(jsonb_build_object('child_id', v_c[1], 'token_hash', 'x'))), 'invalid_links'),
+      (format('select public.issue_access_links(%L, %L)', v_other,
+        jsonb_build_array(jsonb_build_object('child_id', v_c[1], 'token_hash', pg_temp.hash_of('x')))), 'not_found')
+  loop
+    perform pg_temp.expect('入力値 ' || v_sql, pg_temp.error_as('authenticated', a, v_sql), v_expected);
+  end loop;
+  perform pg_temp.expect('他の案件の園児のURL', pg_temp.error_as('authenticated', b,
+    format('select public.issue_access_links(%L, %L)', v_other,
+      jsonb_build_array(jsonb_build_object('child_id', v_c[1], 'token_hash', pg_temp.hash_of('x'))))), 'invalid_links');
 
   -- URLの発行。準備中は開いても利用できない。
   perform pg_temp.run_as('authenticated', a, format('select public.issue_access_links(%L, %L)', v_event,
@@ -274,6 +325,12 @@ begin
   perform pg_temp.run_as('authenticated', a, format('select public.start_collecting(%L)', v_event));
   perform pg_temp.expect('受付後の設定変更', pg_temp.error_as('authenticated', a,
     format('select public.update_event_settings(%L, %L)', v_event, v_settings)), 'invalid_status');
+  foreach v_sql in array array['null', '''2000-01-01T00:00:00Z''', '''infinity''', '''2099-01-13T17:01:00+09:00'''] loop
+    perform pg_temp.expect('締切の延長 ' || v_sql, pg_temp.error_as('authenticated', a,
+      format('select public.extend_answer_deadline(%L, %s)', v_event, v_sql)), 'invalid_deadline');
+  end loop;
+  perform pg_temp.expect('最初の枠より後への延長', pg_temp.error_as('authenticated', a, format(
+    'select public.extend_answer_deadline(%L, ''2099-01-18T14:00:00+09:00'')', v_event)), 'deadline_not_before_first_slot');
   perform pg_temp.expect('締切前の調整開始', pg_temp.error_as('authenticated', a,
     format('select public.start_adjusting(%L)', v_event)), 'deadline_not_passed');
 

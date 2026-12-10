@@ -3,16 +3,23 @@ import { defineConfig, devices } from "@playwright/test";
 const PORT = 3000;
 const baseURL = `http://localhost:${PORT}`;
 
+// テスト用の認証情報を記録に残さない（docs/design.md 13章）。
 export default defineConfig({
   testDir: "./e2e",
+  // 失敗時の記録ファイル（入力欄のパスワードも含まれる）を、テスト後に必ず削除する。
+  preserveOutput: "never",
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 2 : 0,
   workers: process.env.CI ? 1 : undefined,
-  reporter: "html",
+  // HTMLレポートは操作の入力値（パスワードなど）を含むため使わない。
+  reporter: "list",
   use: {
     baseURL,
-    trace: "on-first-retry",
+    // これらも入力値や画面の内容を含むため、記録しない。
+    trace: "off",
+    screenshot: "off",
+    video: "off",
   },
   projects: [
     { name: "desktop-chromium", use: { ...devices["Desktop Chrome"] } },
