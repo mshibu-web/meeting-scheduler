@@ -4,9 +4,12 @@ const PORT = 3000;
 const baseURL = `http://localhost:${PORT}`;
 
 // テスト用の認証情報を記録に残さない（docs/design.md 13章）。
+// 失敗時に、画面の内容をファイルに書き出さない。
+process.env.PLAYWRIGHT_NO_COPY_PROMPT = "1";
+
 export default defineConfig({
   testDir: "./e2e",
-  // 失敗時の記録ファイル（入力欄のパスワードも含まれる）を、テスト後に必ず削除する。
+  // それでも残る失敗時の記録ファイル（画面の内容を含む）を、テスト後に必ず削除する。
   preserveOutput: "never",
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
