@@ -1,0 +1,40 @@
+/**
+ * 日本時間の計算。サーバーは世界標準時（UTC）で動くため、実行環境の時刻設定に頼らない。
+ * 日付は "2027-01-18"、時刻は "14:00" の形の文字列で扱う。日本には夏時間がなく、常に+9時間。
+ */
+const JST_OFFSET_MS = 9 * 60 * 60 * 1000;
+
+export function isValidDate(date: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return false;
+  // 2月30日のような存在しない日は、別の日に変わるか無効になる。
+  const parsed = new Date(`${date}T00:00:00Z`);
+  return !Number.isNaN(parsed.getTime()) && toUtcDate(parsed) === date;
+}
+
+export function isValidTime(time: string): boolean {
+  return /^([01]\d|2[0-3]):[0-5]\d$/.test(time);
+}
+
+/** 日本時間の日付と時刻を、時点（Date）に変換する。 */
+export function fromJst(date: string, time = "00:00"): Date {
+  if (!isValidDate(date) || !isValidTime(time)) {
+    throw new RangeError("日付または時刻の形式が正しくありません。");
+  }
+  return new Date(`${date}T${time}:00+09:00`);
+}
+
+/** その時点の、日本時間での日付を返す。 */
+export function toJstDate(instant: Date): string {
+  return toUtcDate(new Date(instant.getTime() + JST_OFFSET_MS));
+}
+
+/** その時点の日（日本時間）から days 日後の、日本時間0:00を返す。 */
+export function startOfJstDayAfter(instant: Date, days: number): Date {
+  const midnight = fromJst(toJstDate(instant));
+  midnight.setUTCDate(midnight.getUTCDate() + days);
+  return midnight;
+}
+
+function toUtcDate(instant: Date): string {
+  return instant.toISOString().slice(0, 10);
+}
