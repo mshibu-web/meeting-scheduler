@@ -14,13 +14,456 @@ export type Database = {
   };
   public: {
     Tables: {
-      [_ in never]: never;
+      access_links: {
+        Row: {
+          child_id: string;
+          created_at: string;
+          distributed_at: string | null;
+          event_id: string;
+          id: string;
+          revoked_at: string | null;
+          token_hash: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          child_id: string;
+          created_at?: string;
+          distributed_at?: string | null;
+          event_id: string;
+          id?: string;
+          revoked_at?: string | null;
+          token_hash: string;
+        };
+        Update: {
+          child_id?: string;
+          created_at?: string;
+          distributed_at?: string | null;
+          event_id?: string;
+          id?: string;
+          revoked_at?: string | null;
+          token_hash?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "access_links_event_id_child_id_fkey";
+            columns: ["event_id", "child_id"];
+            isOneToOne: false;
+            referencedRelation: "children";
+            referencedColumns: ["event_id", "id"];
+          },
+        ];
+      };
+      adjustment_runs: {
+        Row: {
+          algorithm_version: number;
+          assigned_count: number;
+          event_id: string;
+          executed_at: string;
+          id: string;
+          rank_total: number;
+          seed: string;
+          unassigned_count: number;
+        };
+        ComputedFields: never;
+        Insert: {
+          algorithm_version: number;
+          assigned_count: number;
+          event_id: string;
+          executed_at?: string;
+          id?: string;
+          rank_total: number;
+          seed: string;
+          unassigned_count: number;
+        };
+        Update: {
+          algorithm_version?: number;
+          assigned_count?: number;
+          event_id?: string;
+          executed_at?: string;
+          id?: string;
+          rank_total?: number;
+          seed?: string;
+          unassigned_count?: number;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "adjustment_runs_event_id_fkey";
+            columns: ["event_id"];
+            isOneToOne: false;
+            referencedRelation: "events";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      assignments: {
+        Row: {
+          child_id: string;
+          choice_rank: number | null;
+          event_id: string;
+          off_preference_agreed_at: string | null;
+          slot_id: string;
+          source: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          child_id: string;
+          choice_rank?: number | null;
+          event_id: string;
+          off_preference_agreed_at?: string | null;
+          slot_id: string;
+          source: string;
+        };
+        Update: {
+          child_id?: string;
+          choice_rank?: number | null;
+          event_id?: string;
+          off_preference_agreed_at?: string | null;
+          slot_id?: string;
+          source?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "assignments_event_id_child_id_fkey";
+            columns: ["event_id", "child_id"];
+            isOneToOne: false;
+            referencedRelation: "children";
+            referencedColumns: ["event_id", "id"];
+          },
+          {
+            foreignKeyName: "assignments_event_id_slot_id_fkey";
+            columns: ["event_id", "slot_id"];
+            isOneToOne: true;
+            referencedRelation: "slots";
+            referencedColumns: ["event_id", "id"];
+          },
+        ];
+      };
+      children: {
+        Row: {
+          created_at: string;
+          event_id: string;
+          id: string;
+          is_excluded: boolean;
+          name: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          event_id: string;
+          id?: string;
+          is_excluded?: boolean;
+          name: string;
+        };
+        Update: {
+          created_at?: string;
+          event_id?: string;
+          id?: string;
+          is_excluded?: boolean;
+          name?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "children_event_id_fkey";
+            columns: ["event_id"];
+            isOneToOne: false;
+            referencedRelation: "events";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      event_breaks: {
+        Row: {
+          end_time: string;
+          event_day_id: string;
+          event_id: string;
+          id: string;
+          start_time: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          end_time: string;
+          event_day_id: string;
+          event_id: string;
+          id?: string;
+          start_time: string;
+        };
+        Update: {
+          end_time?: string;
+          event_day_id?: string;
+          event_id?: string;
+          id?: string;
+          start_time?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "event_breaks_event_id_event_day_id_fkey";
+            columns: ["event_id", "event_day_id"];
+            isOneToOne: false;
+            referencedRelation: "event_days";
+            referencedColumns: ["event_id", "id"];
+          },
+        ];
+      };
+      event_days: {
+        Row: {
+          date: string;
+          end_time: string;
+          event_id: string;
+          id: string;
+          start_time: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          date: string;
+          end_time: string;
+          event_id: string;
+          id?: string;
+          start_time: string;
+        };
+        Update: {
+          date?: string;
+          end_time?: string;
+          event_id?: string;
+          id?: string;
+          start_time?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "event_days_event_id_fkey";
+            columns: ["event_id"];
+            isOneToOne: false;
+            referencedRelation: "events";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      events: {
+        Row: {
+          answer_deadline: string;
+          auto_end_at: string;
+          buffer_minutes: number;
+          class_name: string;
+          confirmed_at: string | null;
+          created_at: string;
+          ended_at: string | null;
+          id: string;
+          lottery_seed: string | null;
+          max_choices: number;
+          meeting_minutes: number;
+          owner_id: string;
+          purge_at: string;
+          required_choices: number;
+          schedule_version: number;
+          status: string;
+          title: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          answer_deadline: string;
+          auto_end_at: string;
+          buffer_minutes: number;
+          class_name: string;
+          confirmed_at?: string | null;
+          created_at?: string;
+          ended_at?: string | null;
+          id?: string;
+          lottery_seed?: string | null;
+          max_choices: number;
+          meeting_minutes: number;
+          owner_id: string;
+          purge_at?: never;
+          required_choices: number;
+          schedule_version?: number;
+          status?: string;
+          title: string;
+        };
+        Update: {
+          answer_deadline?: string;
+          auto_end_at?: string;
+          buffer_minutes?: number;
+          class_name?: string;
+          confirmed_at?: string | null;
+          created_at?: string;
+          ended_at?: string | null;
+          id?: string;
+          lottery_seed?: string | null;
+          max_choices?: number;
+          meeting_minutes?: number;
+          owner_id?: string;
+          purge_at?: never;
+          required_choices?: number;
+          schedule_version?: number;
+          status?: string;
+          title?: string;
+        };
+        Relationships: [];
+      };
+      response_choices: {
+        Row: {
+          child_id: string;
+          event_id: string;
+          rank: number;
+          slot_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          child_id: string;
+          event_id: string;
+          rank: number;
+          slot_id: string;
+        };
+        Update: {
+          child_id?: string;
+          event_id?: string;
+          rank?: number;
+          slot_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "response_choices_event_id_child_id_fkey";
+            columns: ["event_id", "child_id"];
+            isOneToOne: false;
+            referencedRelation: "responses";
+            referencedColumns: ["event_id", "child_id"];
+          },
+          {
+            foreignKeyName: "response_choices_event_id_slot_id_fkey";
+            columns: ["event_id", "slot_id"];
+            isOneToOne: false;
+            referencedRelation: "slots";
+            referencedColumns: ["event_id", "id"];
+          },
+        ];
+      };
+      responses: {
+        Row: {
+          child_id: string;
+          event_id: string;
+          submitted_at: string;
+          updated_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          child_id: string;
+          event_id: string;
+          submitted_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          child_id?: string;
+          event_id?: string;
+          submitted_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "responses_event_id_child_id_fkey";
+            columns: ["event_id", "child_id"];
+            isOneToOne: false;
+            referencedRelation: "children";
+            referencedColumns: ["event_id", "id"];
+          },
+        ];
+      };
+      slots: {
+        Row: {
+          ends_at: string;
+          event_id: string;
+          id: string;
+          starts_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          ends_at: string;
+          event_id: string;
+          id?: string;
+          starts_at: string;
+        };
+        Update: {
+          ends_at?: string;
+          event_id?: string;
+          id?: string;
+          starts_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "slots_event_id_fkey";
+            columns: ["event_id"];
+            isOneToOne: false;
+            referencedRelation: "events";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
     };
     Views: {
       [_ in never]: never;
     };
     Functions: {
-      [_ in never]: never;
+      add_children: {
+        Args: { p_event_id: string; p_names: string[] };
+        Returns: undefined;
+      };
+      confirm_schedule: {
+        Args: { p_event_id: string; p_expected_version: number };
+        Returns: undefined;
+      };
+      create_event: { Args: { p_settings: Json }; Returns: string };
+      delete_child: { Args: { p_child_id: string }; Returns: undefined };
+      delete_event: { Args: { p_event_id: string }; Returns: undefined };
+      end_event: { Args: { p_event_id: string }; Returns: undefined };
+      extend_answer_deadline: {
+        Args: { p_deadline: string; p_event_id: string };
+        Returns: undefined;
+      };
+      get_survey: { Args: { p_token_hash: string }; Returns: Json };
+      issue_access_links: {
+        Args: { p_event_id: string; p_links: Json };
+        Returns: undefined;
+      };
+      rename_child: {
+        Args: { p_child_id: string; p_name: string };
+        Returns: undefined;
+      };
+      rename_event: {
+        Args: { p_class_name: string; p_event_id: string; p_title: string };
+        Returns: undefined;
+      };
+      save_auto_schedule: {
+        Args: {
+          p_algorithm_version: number;
+          p_assignments: Json;
+          p_event_id: string;
+          p_expected_version: number;
+        };
+        Returns: number;
+      };
+      save_manual_assignments: {
+        Args: {
+          p_changes: Json;
+          p_event_id: string;
+          p_expected_version: number;
+        };
+        Returns: number;
+      };
+      set_child_excluded: {
+        Args: { p_child_id: string; p_is_excluded: boolean };
+        Returns: undefined;
+      };
+      set_link_distributed: {
+        Args: { p_child_id: string; p_is_distributed: boolean };
+        Returns: undefined;
+      };
+      start_adjusting: { Args: { p_event_id: string }; Returns: undefined };
+      start_collecting: { Args: { p_event_id: string }; Returns: undefined };
+      submit_response: {
+        Args: { p_slot_ids: string[]; p_token_hash: string };
+        Returns: undefined;
+      };
+      update_event_settings: {
+        Args: { p_event_id: string; p_settings: Json };
+        Returns: undefined;
+      };
     };
     Enums: {
       [_ in never]: never;
