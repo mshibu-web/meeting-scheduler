@@ -17,7 +17,7 @@ const ROOT = join(import.meta.dirname, "..");
 const RESUME_GUIDE =
   "認証情報は保存済みです。--resume を付けて実行すると、続きから再開できます。";
 
-const ACCOUNTS = [
+export const ACCOUNTS = [
   {
     label: "管理者A",
     prefix: "TEST_ADMIN_A",
@@ -34,7 +34,7 @@ const ACCOUNTS = [
 export class SafeError extends Error {}
 
 // 値を含まないことが確実な、Supabaseのエラーコードだけを表示する。
-function describe(error) {
+export function describe(error) {
   const code = String(error?.code ?? "");
   return /^[a-z_]{1,40}$/.test(code) ? code : "通信エラーなど";
 }
@@ -161,7 +161,7 @@ async function ensureAccount(account, { admin, publicClient, resume, log }) {
   log(`${account.label}: 作成済みです。`);
 }
 
-function connectToSupabase(url, key) {
+export function connectToSupabase(url, key) {
   return createClient(url, key, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
@@ -205,7 +205,7 @@ export async function run({
   log("完了しました。");
 }
 
-function readLinkedProject() {
+export function readLinkedProject() {
   try {
     const file = join(ROOT, "supabase", ".temp", "linked-project.json");
     return JSON.parse(readFileSync(file, "utf8"));
