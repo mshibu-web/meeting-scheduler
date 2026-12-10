@@ -1,0 +1,37 @@
+import type { Metadata } from "next";
+import { ResetOnNavigation } from "@/components/ui/reset-on-navigation";
+import { requireAdmin } from "@/features/auth/queries";
+import { createEvent } from "@/features/events/actions";
+import { EventSettingsForm } from "@/features/events/components/event-settings-form";
+import type { EventSettingsInput } from "@/features/events/schema";
+
+export const metadata: Metadata = { title: "新しい面談案件" };
+
+// 入力の目安となる初期値。すべて変更できる。
+const INITIAL_SETTINGS: EventSettingsInput = {
+  title: "",
+  className: "",
+  answerDeadline: "",
+  meetingMinutes: "15",
+  bufferMinutes: "5",
+  maxChoices: "5",
+  requiredChoices: "3",
+  days: [],
+};
+
+export default async function NewEventPage() {
+  await requireAdmin();
+
+  return (
+    <>
+      <h1 className="mb-6 text-2xl font-bold">新しい面談案件</h1>
+      <ResetOnNavigation>
+        <EventSettingsForm
+          initialSettings={INITIAL_SETTINGS}
+          childCount={0}
+          onSave={createEvent}
+        />
+      </ResetOnNavigation>
+    </>
+  );
+}

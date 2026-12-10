@@ -14,6 +14,8 @@ import {
   isValidTime,
   startOfJstDayAfter,
   toJstDate,
+  listDates,
+  toJstDateTime,
 } from "./jst";
 
 function oneMsBefore(instant: Date): Date {
@@ -158,4 +160,43 @@ describe("期限の判定", () => {
     );
     expect(isValidAnswerDeadline(firstSlotAt, firstSlotAt)).toBe(false);
   });
+});
+
+describe("日付の一覧", () => {
+  test("土日を除ける（月・年をまたぐ場合も）", () => {
+    const list = (from: string, to: string, skipWeekends: boolean) =>
+      listDates(from, to, { skipWeekends });
+    expect(list("2026-12-31", "2027-01-04", false)).toEqual([
+      "2026-12-31",
+      "2027-01-01",
+      "2027-01-02",
+      "2027-01-03",
+      "2027-01-04",
+    ]);
+    expect(list("2026-12-31", "2027-01-04", true)).toEqual([
+      "2026-12-31",
+      "2027-01-01",
+      "2027-01-04",
+    ]);
+  });
+
+  test.each([
+    ["", "2027-01-04"],
+    ["2027-02-30", "2027-03-01"],
+    ["2027-01-05", "2027-01-04"],
+  ])("正しくない期間なら空になる: %s〜%s", (from, to) => {
+    expect(listDates(from, to, { skipWeekends: false })).toEqual([]);
+  });
+
+  test("長すぎる期間は、100日で打ち切る", () => {
+    expect(
+      listDates("2027-01-01", "9999-12-31", { skipWeekends: true }),
+    ).toHaveLength(100);
+  });
+});
+
+test("日本時間の日時を、入力欄の形にする", () => {
+  expect(toJstDateTime(new Date("2027-01-11T15:00:00Z"))).toBe(
+    "2027-01-12T00:00",
+  );
 });

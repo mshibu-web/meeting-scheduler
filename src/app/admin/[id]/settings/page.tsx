@@ -1,0 +1,49 @@
+import type { Metadata } from "next";
+import { ButtonLink } from "@/components/ui/button";
+import { ResetOnNavigation } from "@/components/ui/reset-on-navigation";
+import { requireAdmin } from "@/features/auth/queries";
+import { updateEvent } from "@/features/events/actions";
+import { DeleteEventButton } from "@/features/events/components/delete-event-button";
+import { EventSettingsForm } from "@/features/events/components/event-settings-form";
+import { getEvent } from "@/features/events/queries";
+import { STATUS_LABELS } from "@/features/events/status";
+
+export const metadata: Metadata = { title: "面談設定" };
+
+export default async function EventSettingsPage({
+  params,
+}: PageProps<"/admin/[id]/settings">) {
+  await requireAdmin();
+  const { id } = await params;
+  const event = await getEvent(id, new Date());
+
+  return (
+    <>
+      <h1 className="mb-6 text-2xl font-bold">面談設定</h1>
+      {event.status === "preparing" ? (
+        <>
+          <ResetOnNavigation>
+            <EventSettingsForm
+              initialSettings={event.settings}
+              childCount={event.childCount}
+              onSave={updateEvent.bind(null, event.id)}
+            />
+          </ResetOnNavigation>
+          <div className="mt-10 border-t border-border pt-6">
+            <DeleteEventButton eventId={event.id} />
+          </div>
+        </>
+      ) : (
+        <div className="flex flex-col items-start gap-4">
+          <p>
+            この案件は「{STATUS_LABELS[event.status]}
+            」のため、設定を変更できません。
+          </p>
+          <ButtonLink href="/admin" variant="secondary">
+            一覧へ戻る
+          </ButtonLink>
+        </div>
+      )}
+    </>
+  );
+}

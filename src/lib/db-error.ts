@@ -1,0 +1,36 @@
+/** DB関数が返すエラーコード（supabase/migrations/）と、画面に表示する文言。 */
+const MESSAGES = new Map([
+  ["not_found", "案件が見つかりません。画面を更新してください。"],
+  ["event_ended", "この案件は終了しています。画面を更新してください。"],
+  [
+    "invalid_status",
+    "案件の状態が変わったため、操作できません。画面を更新してください。",
+  ],
+  [
+    "invalid_settings",
+    "設定内容に誤りがあります。入力内容を確認してください。",
+  ],
+  [
+    "deadline_not_before_first_slot",
+    "回答締切は、最初の面談枠より前にしてください。",
+  ],
+]);
+
+const UNEXPECTED_MESSAGE =
+  "処理を完了できませんでした。時間をおいて、もう一度お試しください。";
+
+/**
+ * DB関数のエラーを、画面に表示する文言に変換する。
+ * エラー文には個人情報が含まれうるため、ログにはコードだけを残す。
+ */
+export function toUserMessage(
+  operation: string,
+  error: { message: string; code?: string },
+): string {
+  const message = MESSAGES.get(error.message);
+  console.error(
+    `${operation}:`,
+    message ? error.message : error.code || "unknown",
+  );
+  return message ?? UNEXPECTED_MESSAGE;
+}

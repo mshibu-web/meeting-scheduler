@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { LogoutButton } from "@/features/auth/components/logout-button";
 
 export const metadata: Metadata = {
@@ -11,7 +12,9 @@ export default function AdminLayout({ children }: LayoutProps<"/admin">) {
     <>
       <header className="border-b border-border bg-surface">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3">
-          <p className="text-lg font-bold">Meeting Scheduler 管理画面</p>
+          <Link href="/admin" className="text-lg font-bold">
+            Meeting Scheduler 管理画面
+          </Link>
           <LogoutButton />
         </div>
       </header>

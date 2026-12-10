@@ -89,6 +89,6 @@ function isSelectableTime(time: string): boolean {
 }
 
 /** 0以上で、設定できる単位の倍数か。 */
-function isTimeUnit(minutes: number): boolean {
+export function isTimeUnit(minutes: number): boolean {
   return minutes >= 0 && minutes % TIME_UNIT_MINUTES === 0;
 }

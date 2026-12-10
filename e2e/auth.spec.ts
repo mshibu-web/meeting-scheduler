@@ -15,7 +15,10 @@ test.describe("ログインとログアウト", () => {
     page,
   }) => {
     await signIn(page, getTestAdmin("A"));
-    const heading = page.getByRole("heading", { name: "ダッシュボード" });
+    const heading = page.getByRole("heading", {
+      name: "ダッシュボード",
+      includeHidden: true,
+    });
     await expect(heading).toBeVisible();
 
     await page.reload();
@@ -27,6 +30,10 @@ test.describe("ログインとログアウト", () => {
     await page.getByRole("button", { name: "ログアウト" }).click();
     await expect(page).toHaveURL("/login");
 
+    // ログアウト後は「戻る」でも、前の画面が裏にも残っていない。
+    await expect(heading).toHaveCount(0);
+    await page.goBack();
+    await expect(page).toHaveURL("/login");
     await page.goto("/admin");
     await expect(page).toHaveURL("/login");
   });

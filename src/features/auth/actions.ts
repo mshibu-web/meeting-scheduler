@@ -37,11 +37,3 @@ export async function login(
   }
   redirect("/admin");
 }
-
-export async function logout(): Promise<void> {
-  const supabase = await createSessionClient();
-  // 同じアカウントを使う他の端末は、ログインしたままにする。
-  const { error } = await supabase.auth.signOut({ scope: "local" });
-  if (error) console.error("logout:", error.code ?? "unknown");
-  redirect("/login");
-}

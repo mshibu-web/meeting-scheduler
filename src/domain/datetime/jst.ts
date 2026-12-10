@@ -3,6 +3,8 @@
  * 日付は "2027-01-18"、時刻は "14:00" の形の文字列で扱う。日本には夏時間がなく、常に+9時間。
  */
 const JST_OFFSET_MS = 9 * 60 * 60 * 1000;
+/** 一度に並べる日付の上限。入力の誤りで、大量の日付ができるのを防ぐ。 */
+const MAX_LISTED_DATES = 100;
 
 export function isValidDate(date: string): boolean {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return false;
@@ -37,4 +39,27 @@ export function startOfJstDayAfter(instant: Date, days: number): Date {
 
 function toUtcDate(instant: Date): string {
   return instant.toISOString().slice(0, 10);
+}
+
+/** その時点の、日本時間での日時を "2027-01-18T14:00" の形で返す（入力欄と同じ形）。 */
+export function toJstDateTime(instant: Date): string {
+  return new Date(instant.getTime() + JST_OFFSET_MS).toISOString().slice(0, 16);
+}
+
+/** 開始日から終了日までの日付を返す。日付が正しくないか、順番が逆なら空の配列を返す。 */
+export function listDates(
+  from: string,
+  to: string,
+  { skipWeekends }: { skipWeekends: boolean },
+): string[] {
+  if (!isValidDate(from) || !isValidDate(to)) return [];
+  const dates: string[] = [];
+  const day = new Date(`${from}T00:00:00Z`);
+  const last = new Date(`${to}T00:00:00Z`);
+  while (day <= last && dates.length < MAX_LISTED_DATES) {
+    const isWeekend = day.getUTCDay() === 0 || day.getUTCDay() === 6;
+    if (!(skipWeekends && isWeekend)) dates.push(toUtcDate(day));
+    day.setUTCDate(day.getUTCDate() + 1);
+  }
+  return dates;
 }

@@ -71,7 +71,8 @@ flowchart LR
 | フラグメント     | URLの `#` 以降                   | ブラウザがサーバーに送らないため、アクセスログに残らない |
 
 - ブラウザからDBへ直接通信しない。すべてNext.jsサーバーを経由する。
-- 個人情報をキャッシュしない（`use cache` を使わない）。`cacheComponents` は有効のまま、待ち時間は `loading.tsx` で表示する。
+- 個人情報をキャッシュしない（`use cache` を使わない）。`cacheComponents` は有効のまま、待ち時間は `loading.tsx` で表示する（管理画面の中の移動でも表示されるよう、画面ごとに置く）。
+- `cacheComponents` が有効だと、Next.jsは移動前の画面を最大3つ、隠して保持する。古い入力が残ると困る画面は `ResetOnNavigation` で囲む。ログアウトでは、個人情報が裏に残らないよう画面全体を読み込み直す（5章）。
 
 ---
 
@@ -168,7 +169,7 @@ erDiagram
 
 管理者のログインは Supabase Auth＋`@supabase/ssr`。確認は3段階：①`proxy.ts`（入口の案内。これだけには頼らない）②各ページ・各Server Actionの先頭で本人確認 ③DBのRLSとDB関数。
 
-ログインのCookieは `HttpOnly`・`SameSite=Lax`（本番では `Secure`）とし、画面のJavaScriptから読めないようにする（`@supabase/ssr` の初期設定では読めるため、`src/lib/supabase/config.ts` で変更）。ログアウトは操作した端末だけに効く。
+ログインのCookieは `HttpOnly`・`SameSite=Lax`（本番では `Secure`）とし、画面のJavaScriptから読めないようにする（`@supabase/ssr` の初期設定では読めるため、`src/lib/supabase/config.ts` で変更）。ログアウトは操作した端末だけに効く。移動前の画面をブラウザ内に残さないよう、Server Actionではなく通常のフォーム送信（`POST /api/logout`）で行う。
 
 **ログインの継続期間**：園の共用PCを想定し、Cookieに保存期限を付けず、**ブラウザを閉じたら原則としてログインが終わる**ようにする。ただし次の場合は終わらないため、使い終わったら「ログアウト」を押す運用とする。
 

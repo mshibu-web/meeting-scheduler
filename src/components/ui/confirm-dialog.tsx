@@ -1,8 +1,16 @@
 "use client";
 
 import { unstable_rethrow } from "next/navigation";
-import { useId, useRef, useState, useTransition, type ReactNode } from "react";
+import {
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useTransition,
+  type ReactNode,
+} from "react";
 import { Button, type ButtonVariant } from "./button";
+import { useHydrated } from "./use-hydrated";
 
 type ConfirmDialogProps = {
   triggerLabel: string;
@@ -32,11 +40,18 @@ export function ConfirmDialog({
   variant = "primary",
   onConfirm,
 }: ConfirmDialogProps) {
+  const hydrated = useHydrated();
   const dialogRef = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const [pending, startTransition] = useTransition();
 
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  // Next.jsは移動前の画面を保持するため、戻ったときに開いたままにならないよう閉じる。
+  useLayoutEffect(() => {
+    const dialog = dialogRef.current;
+    return () => dialog?.close();
+  }, []);
 
   function openDialog() {
     setErrorMessage(null);
@@ -63,7 +78,8 @@ export function ConfirmDialog({
 
   return (
     <>
-      <Button variant={variant} onClick={openDialog}>
+      {/* JavaScriptの準備が終わるまでは、押しても反応しないため無効にする。 */}
+      <Button variant={variant} disabled={!hydrated} onClick={openDialog}>
         {triggerLabel}
       </Button>
       <dialog
