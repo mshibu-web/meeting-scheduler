@@ -190,11 +190,44 @@ test.describe("名簿", () => {
     });
     await addChildren(admin.client, id, ["山田 花子", "佐藤 太郎"]);
     await page.goto(`/admin/${id}/responses`);
+    const notice = page.getByTestId("headcount-gap");
+    await expect(notice).toHaveText(
+      "注意：予定人数（5人）と登録人数（2人）が違います。名簿か、面談設定の予定人数を確認してください。",
+    );
+    // 注意の配色（淡いオレンジの背景・オレンジの枠線・濃いオレンジの文字）と、アイコン
+    await expect(notice).toHaveCSS("background-color", "rgb(255, 247, 237)");
+    await expect(notice).toHaveCSS("border-top-color", "rgb(253, 186, 116)");
+    await expect(notice).toHaveCSS("color", "rgb(154, 52, 18)");
+    await expect(notice.locator("svg")).toBeVisible();
+
+    // 対象外は登録人数に数えないため、対象外にすると違いが広がる（判定は変えていない）。
+    const child = await admin.client
+      .from("children")
+      .select("id")
+      .eq("event_id", id)
+      .eq("name", "佐藤 太郎")
+      .single();
+    expect(child.error?.code).toBeUndefined();
+    const excluded = await admin.client.rpc("set_child_excluded", {
+      p_child_id: child.data?.id ?? "",
+      p_is_excluded: true,
+    });
+    expect(excluded.error?.code).toBeUndefined();
+    await page.reload();
+    await expect(notice).toContainText("登録人数（1人）");
+
+    // 人数が同じになると消える。
+    await addChildren(admin.client, id, [
+      "鈴木 一郎",
+      "高橋 二郎",
+      "田中 三郎",
+      "伊藤 四郎",
+    ]);
+    await page.reload();
     await expect(
-      page.getByText(
-        "予定人数（5人）と登録人数（2人）が違います。名簿か、面談設定の予定人数を確認してください。",
-      ),
+      page.getByRole("heading", { name: "名簿（6人）" }),
     ).toBeVisible();
+    await expect(notice).toHaveCount(0);
   });
 
   test("名前を修正できる。空の名前は保存せず、Escで取り消せる", async ({

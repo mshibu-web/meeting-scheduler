@@ -11,13 +11,18 @@
   --color-surface: #ffffff;
   --color-foreground: #243b50;
 
-  /* 補助色（操作中の色、枠線、完了・エラー表示） */
+  /* 補助色（操作中の色、枠線、完了・注意・エラー表示） */
   --color-primary-hover: color-mix(in srgb, #007ca6, #243b50 40%);
   --color-muted: color-mix(in srgb, #243b50 80%, #ffffff);
   --color-border: color-mix(in srgb, #243b50 60%, #ffffff);
   /* 操作が完了したことを伝える表示。淡い緑の背景で約5.7:1、白背景で約6.6:1。 */
   --color-success: #1e6b34;
   --color-success-soft: #e3f4e8;
+  /* 注意（確認をうながす表示）。エラーの赤より控えめにする。文字は淡いオレンジの背景で約6.9:1、白背景で約7.3:1。 */
+  --color-warning: #9a3412;
+  --color-warning-soft: #fff7ed;
+  /* 枠線（装飾）。文字には使わない。 */
+  --color-warning-border: #fdba74;
   --color-danger: #b3261e;
   --color-danger-hover: #8c1d18;
 }

@@ -1,3 +1,4 @@
+import { WarningMessage } from "@/components/ui/warning-message";
 import { SlotShortageWarning } from "@/features/events/components/slot-shortage-warning";
 import { getNeededSlotCount } from "@/features/events/headcount";
 import type { Roster } from "../queries";
@@ -34,11 +35,15 @@ export function RosterSummary({ roster }: { roster: Roster }) {
         </div>
       </dl>
       {planned !== null && planned !== activeCount && (
-        <p className="rounded-lg border-2 border-primary bg-surface p-3">
-          <span aria-hidden="true">ⓘ </span>
-          予定人数（{planned}人）と登録人数（{activeCount}
-          人）が違います。名簿か、面談設定の予定人数を確認してください。
-        </p>
+        <WarningMessage data-testid="headcount-gap">
+          <p>
+            <span className="font-bold">
+              予定人数（{planned}人）と登録人数（{activeCount}
+              人）が違います。
+            </span>
+            名簿か、面談設定の予定人数を確認してください。
+          </p>
+        </WarningMessage>
       )}
       {roster.status === "preparing" && (
         <SlotShortageWarning
