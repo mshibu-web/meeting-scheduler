@@ -263,22 +263,42 @@ describe("案件の状態", () => {
     const deadline = fromJst("2027-01-12", "17:00");
     const before = new Date(deadline.getTime() - 1);
     const action = (status: EventStatus, now: Date) =>
-      getNextAction({ id: "x", status, answerDeadline: deadline }, now);
+      getNextAction(
+        { id: "x", status, answerDeadline: deadline, childCount: 1 },
+        now,
+      );
     expect(action("collecting", before).message).toContain("状況");
     expect(action("collecting", deadline).message).toContain("調整");
     expect(action("preparing", before).link?.label).toContain("設定");
     expect(action("preparing", deadline).link?.label).toContain("締切");
   });
 
+  test("準備中で園児が未登録なら、名簿の登録を案内する（締切後は締切の変更を優先）", () => {
+    const action = (now: Date) =>
+      getNextAction(
+        { id: "x", status: "preparing", answerDeadline: NOW, childCount: 0 },
+        now,
+      );
+    expect(action(new Date(NOW.getTime() - 1)).link?.href).toBe(
+      "/admin/x/responses",
+    );
+    expect(action(NOW).link?.label).toContain("締切");
+  });
+
   test("まだ画面がない操作には、リンクを付けない", () => {
+    const hrefs: Record<EventStatus, string | undefined> = {
+      preparing: "/admin/x/settings",
+      collecting: "/admin/x/responses",
+      adjusting: undefined,
+      confirmed: undefined,
+      ended: undefined,
+    };
     for (const status of EVENT_STATUSES) {
       const { link } = getNextAction(
-        { id: "x", status, answerDeadline: NOW },
+        { id: "x", status, answerDeadline: NOW, childCount: 1 },
         NOW,
       );
-      expect(link?.href).toBe(
-        status === "preparing" ? "/admin/x/settings" : undefined,
-      );
+      expect(link?.href).toBe(hrefs[status]);
     }
   });
 });

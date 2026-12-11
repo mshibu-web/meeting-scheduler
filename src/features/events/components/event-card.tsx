@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { ButtonLink } from "@/components/ui/button";
 import { formatDateTime } from "@/lib/format";
 import { getNeededSlotCount } from "../headcount";
@@ -5,6 +6,9 @@ import type { EventSummary } from "../queries";
 import { getNextAction, STATUS_LABELS, type EventStatus } from "../status";
 import { DeleteEventButton } from "./delete-event-button";
 import { SlotShortageWarning } from "./slot-shortage-warning";
+
+const LINK_CLASS =
+  "font-bold text-primary underline underline-offset-4 hover:text-primary-hover focus-visible:outline-3 focus-visible:outline-primary";
 
 export function EventCard({ event, now }: { event: EventSummary; now: Date }) {
   const isPreparing = event.status === "preparing";
@@ -45,6 +49,20 @@ export function EventCard({ event, now }: { event: EventSummary; now: Date }) {
           </>
         )}
       </dl>
+      <nav aria-label={`「${event.title}」の画面`}>
+        <ul className="flex flex-wrap gap-x-6 gap-y-2">
+          <li>
+            <Link className={LINK_CLASS} href={`/admin/${event.id}/settings`}>
+              面談設定
+            </Link>
+          </li>
+          <li>
+            <Link className={LINK_CLASS} href={`/admin/${event.id}/responses`}>
+              名簿・回答
+            </Link>
+          </li>
+        </ul>
+      </nav>
       {isPreparing && (
         <SlotShortageWarning
           slotCount={event.slotCount}

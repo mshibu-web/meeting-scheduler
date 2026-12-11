@@ -1,7 +1,7 @@
 import type { TimelineItem } from "@/domain/slots/timeline";
 import type { SettingsErrors } from "../validate-settings";
 import { DayFields, type Day } from "./day-fields";
-import type { FeedbackTarget } from "./use-feedback";
+import type { FeedbackTarget } from "./feedback-target";
 
 type MeetingDaysFieldsProps = {
   days: Day[];

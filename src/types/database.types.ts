@@ -145,6 +145,7 @@ export type Database = {
           id: string;
           is_excluded: boolean;
           name: string;
+          registration_order: number;
         };
         ComputedFields: never;
         Insert: {
@@ -153,6 +154,7 @@ export type Database = {
           id?: string;
           is_excluded?: boolean;
           name: string;
+          registration_order?: never;
         };
         Update: {
           created_at?: string;
@@ -160,6 +162,7 @@ export type Database = {
           id?: string;
           is_excluded?: boolean;
           name?: string;
+          registration_order?: never;
         };
         Relationships: [
           {

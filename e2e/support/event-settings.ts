@@ -1,4 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Database } from "../../src/types/database.types";
 
 /** 2099年の架空の日程。2099-01-19は月曜日。 */
 export const TEST_SETTINGS = {
@@ -18,6 +20,21 @@ export const TEST_SETTINGS = {
     },
   ],
 };
+
+/** テスト用の案件をDB関数で作り、IDを返す。title には印（mark）を付ける。 */
+export async function createEvent(
+  client: SupabaseClient<Database>,
+  title: string,
+  settings: Partial<typeof TEST_SETTINGS> & {
+    planned_child_count?: number;
+  } = {},
+) {
+  const { data, error } = await client.rpc("create_event", {
+    p_settings: { ...TEST_SETTINGS, ...settings, title },
+  });
+  if (error) throw new Error(`テスト用の案件を作れません: ${error.code}`);
+  return data;
+}
 
 /** Next.jsは移動前の画面を隠して保持するため、見えている入力欄だけを探す。 */
 export function getField(page: Page, label: string) {

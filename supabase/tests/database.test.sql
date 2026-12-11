@@ -250,6 +250,9 @@ begin
   perform pg_temp.run_as('authenticated', a, format(
     'select public.add_children(%L, array[''テスト園児01'', ''テスト園児02'', ''テスト園児03''])', v_event));
   select array_agg(c.id order by c.name) into v_c from public.children c where c.event_id = v_event;
+  perform pg_temp.expect('名簿は渡した順に番号が付く', (
+    select string_agg(c.name, ',' order by c.registration_order)
+    from public.children c where c.event_id = v_event), 'テスト園児01,テスト園児02,テスト園児03');
   perform pg_temp.expect('空の氏名', pg_temp.error_as('authenticated', a,
     format('select public.add_children(%L, array['' ''])', v_event)), 'invalid_name');
 

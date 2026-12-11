@@ -160,7 +160,7 @@ test("画面への反映と、DBへの保存を区別して表示する", async 
   await expect(saved).toHaveCount(0);
 
   // 続けて保存しても、毎回表示する
-  await card.getByRole("link", { name: "面談設定を確認する" }).click();
+  await card.getByRole("link", { name: "面談設定", exact: true }).click();
   await expect(page.getByText("保存していない変更はありません")).toBeVisible();
   const planned = getField(page, "対象人数");
   await planned.fill("5");

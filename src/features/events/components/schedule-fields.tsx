@@ -16,7 +16,8 @@ import type { SettingsErrors } from "../validate-settings";
 import type { Day } from "./day-fields";
 import { MeetingDaysFields } from "./meeting-days-fields";
 import { MeetingPeriodFields } from "./meeting-period-fields";
-import type { FeedbackState } from "./use-feedback";
+import type { FeedbackState } from "@/components/ui/use-feedback";
+import type { FeedbackTarget } from "./feedback-target";
 import type { MeetingPeriodState } from "./use-meeting-period";
 
 type ScheduleFieldsProps = {
@@ -26,7 +27,7 @@ type ScheduleFieldsProps = {
   errors: SettingsErrors;
   periodState: MeetingPeriodState;
   periodRef: Ref<HTMLFieldSetElement>;
-  feedback: FeedbackState;
+  feedback: FeedbackState<FeedbackTarget>;
   onChange: (settings: EventSettingsInput) => void;
 };
 

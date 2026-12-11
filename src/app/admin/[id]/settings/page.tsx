@@ -3,6 +3,7 @@ import { ButtonLink } from "@/components/ui/button";
 import { ResetOnNavigation } from "@/components/ui/reset-on-navigation";
 import { requireAdmin } from "@/features/auth/queries";
 import { updateEvent } from "@/features/events/actions";
+import { EventTabs } from "@/features/events/components/event-tabs";
 import { DeleteEventButton } from "@/features/events/components/delete-event-button";
 import { EventSettingsForm } from "@/features/events/components/event-settings-form";
 import { getEvent } from "@/features/events/queries";
@@ -19,6 +20,11 @@ export default async function EventSettingsPage({
 
   return (
     <>
+      <EventTabs
+        eventId={event.id}
+        title={event.settings.title}
+        current="settings"
+      />
       <h1 className="mb-6 text-2xl font-bold">面談設定</h1>
       {event.status === "preparing" ? (
         <>

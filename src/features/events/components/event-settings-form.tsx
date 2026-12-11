@@ -1,5 +1,9 @@
 "use client";
 
+import { useFeedback } from "@/components/ui/use-feedback";
+import { useUnsavedWarning } from "@/components/ui/use-unsaved-warning";
+import type { FeedbackTarget } from "./feedback-target";
+
 import { unstable_rethrow } from "next/navigation";
 import {
   useRef,
@@ -22,9 +26,7 @@ import { DeadlineField } from "./deadline-field";
 import { SaveStatus } from "./save-status";
 import { ScheduleFields } from "./schedule-fields";
 import { SettingsSummary } from "./settings-summary";
-import { useFeedback } from "./use-feedback";
 import { useMeetingPeriod } from "./use-meeting-period";
-import { useUnsavedWarning } from "./use-unsaved-warning";
 
 type EventSettingsFormProps = {
   initialSettings: EventSettingsInput;
@@ -46,7 +48,7 @@ export function EventSettingsForm({
   const [savedSettings, setSavedSettings] = useState(initialSettings);
   const [failure, setFailure] = useState<SaveFailure>({});
   const [pending, startTransition] = useTransition();
-  const feedback = useFeedback();
+  const feedback = useFeedback<FeedbackTarget>();
   const { errors = {}, formError } = failure;
   const hasErrors = Object.keys(errors).length > 0;
 

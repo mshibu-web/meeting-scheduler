@@ -1,0 +1,85 @@
+"use client";
+
+import { useId, useState, type FormEvent, type KeyboardEvent } from "react";
+import { Button } from "@/components/ui/button";
+import { FieldError } from "@/components/ui/field-error";
+import { useAction } from "@/components/ui/use-action";
+import { renameChild } from "../actions";
+import { isValidNameLength, MAX_NAME_LENGTH, normalizeLine } from "../names";
+import type { RosterChild } from "../queries";
+
+type ChildNameEditorProps = {
+  child: RosterChild;
+  number: number;
+  onCancel: () => void;
+  onSaved: () => void;
+};
+
+/** 園児の名前の誤字を修正する欄。Esc キーで取り消す。 */
+export function ChildNameEditor({
+  child,
+  number,
+  onCancel,
+  onSaved,
+}: ChildNameEditorProps) {
+  const id = useId();
+  const [name, setName] = useState(child.name);
+  const [inputError, setInputError] = useState<string | null>(null);
+  const { pending, error, run } = useAction();
+  const message = inputError ?? error;
+
+  function handleSubmit(event: FormEvent) {
+    event.preventDefault();
+    const normalized = normalizeLine(name);
+    if (!isValidNameLength(normalized)) {
+      setInputError(`名前は1〜${MAX_NAME_LENGTH}文字で入力してください。`);
+      return;
+    }
+    setInputError(null);
+    if (normalized === child.name) {
+      onCancel();
+      return;
+    }
+    run(() => renameChild(child.id, normalized), onSaved);
+  }
+
+  function handleKeyDown(event: KeyboardEvent) {
+    if (event.key === "Escape" && !pending) onCancel();
+  }
+
+  return (
+    <form
+      onSubmit={handleSubmit}
+      onKeyDown={handleKeyDown}
+      className="flex flex-col gap-2"
+    >
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <span className="w-8 shrink-0 text-right text-muted">{number}</span>
+        <label htmlFor={id} className="sr-only">
+          「{child.name}」の新しい名前
+        </label>
+        <input
+          id={id}
+          value={name}
+          // 修正を始めたら、すぐに入力できるようにする。
+          autoFocus
+          onChange={(event) => setName(event.target.value)}
+          aria-invalid={message ? true : undefined}
+          aria-describedby={message ? `${id}-error` : undefined}
+          className="min-h-12 min-w-0 flex-1 basis-40 rounded-lg border border-border bg-surface px-3 focus-visible:outline-3 focus-visible:outline-primary aria-invalid:border-2 aria-invalid:border-danger"
+        />
+        <div className="flex gap-2">
+          <Button type="submit" disabled={pending}>
+            {pending ? "保存中…" : "保存"}
+          </Button>
+          <Button variant="secondary" disabled={pending} onClick={onCancel}>
+            キャンセル
+          </Button>
+        </div>
+      </div>
+      <div role="alert" className="empty:hidden">
+        {message && <FieldError id={`${id}-error`} message={message} />}
+      </div>
+    </form>
+  );
+}

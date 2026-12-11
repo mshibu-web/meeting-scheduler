@@ -35,18 +35,31 @@ export type NextAction = {
 
 /** 一覧に表示する「次にやること」。 */
 export function getNextAction(
-  event: { id: string; status: EventStatus; answerDeadline: Date },
+  event: {
+    id: string;
+    status: EventStatus;
+    answerDeadline: Date;
+    /** 対象外を除いた園児の数 */
+    childCount: number;
+  },
   now: Date,
 ): NextAction {
   const isClosed = hasReached(event.answerDeadline, now);
   const settingsHref = `/admin/${event.id}/settings`;
-  // 名簿・日程調整などの画面へのリンクは、その画面を作る工程（6〜9）で加える。
+  const rosterHref = `/admin/${event.id}/responses`;
+  // 日程調整などの画面へのリンクは、その画面を作る工程（8〜9）で加える。
   switch (event.status) {
     case "preparing":
-      return isClosed
+      if (isClosed) {
+        return {
+          message: "回答締切を過ぎています。",
+          link: { label: "回答締切を変更する", href: settingsHref },
+        };
+      }
+      return event.childCount === 0
         ? {
-            message: "回答締切を過ぎています。",
-            link: { label: "回答締切を変更する", href: settingsHref },
+            message: "名簿に園児を登録してください。",
+            link: { label: "名簿を登録する", href: rosterHref },
           }
         : {
             message: "面談の日程と人数を確認してください。",
@@ -57,6 +70,7 @@ export function getNextAction(
         message: isClosed
           ? "回答の受付が終わりました。日程の調整を始めてください。"
           : "回答の状況を確認してください。",
+        link: { label: "名簿・回答を開く", href: rosterHref },
       };
     case "adjusting":
       return { message: "日程を確認し、確定してください。" };

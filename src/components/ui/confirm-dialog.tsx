@@ -1,9 +1,9 @@
 "use client";
 
-import { unstable_rethrow } from "next/navigation";
-import { useRef, useState, useTransition, type ReactNode } from "react";
+import { useRef, type ReactNode } from "react";
 import { Button, type ButtonVariant } from "./button";
 import { DialogFrame } from "./dialog-frame";
+import { useAction } from "./use-action";
 import { useHydrated } from "./use-hydrated";
 
 type ConfirmDialogProps = {
@@ -21,10 +21,9 @@ type ConfirmDialogProps = {
    * 例外の場合は、詳細を表示せずに共通の文言を表示する。
    */
   onConfirm: () => Promise<{ error: string } | void>;
+  /** 成功してダイアログを閉じた後の処理（結果の表示など） */
+  onSuccess?: () => void;
 };
-
-const UNEXPECTED_ERROR_MESSAGE =
-  "処理を完了できませんでした。通信状況を確認して、もう一度お試しください。";
 
 /** 取り消せない操作などの前に、内容を確認してもらうためのボタンとダイアログ。 */
 export function ConfirmDialog({
@@ -36,33 +35,21 @@ export function ConfirmDialog({
   pendingLabel,
   variant = "primary",
   onConfirm,
+  onSuccess,
 }: ConfirmDialogProps) {
   const hydrated = useHydrated();
   const dialogRef = useRef<HTMLDialogElement>(null);
-  const [pending, startTransition] = useTransition();
-
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const { pending, error: errorMessage, run, clearError } = useAction();
 
   function openDialog() {
-    setErrorMessage(null);
+    clearError();
     dialogRef.current?.showModal();
   }
 
   function handleConfirm() {
-    setErrorMessage(null);
-    startTransition(async () => {
-      try {
-        const result = await onConfirm();
-        if (result) {
-          setErrorMessage(result.error);
-        } else {
-          dialogRef.current?.close();
-        }
-      } catch (error) {
-        // redirect() などの Next.js の内部処理は、失敗として扱わない。
-        unstable_rethrow(error);
-        setErrorMessage(UNEXPECTED_ERROR_MESSAGE);
-      }
+    run(onConfirm, () => {
+      dialogRef.current?.close();
+      onSuccess?.();
     });
   }
 

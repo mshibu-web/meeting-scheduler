@@ -107,7 +107,7 @@ export async function getEvent(id: string, now: Date): Promise<EventDetail> {
   };
 }
 
-function toCurrentStatus(
+export function toCurrentStatus(
   event: { status: string; ended_at: string | null; auto_end_at: string },
   now: Date,
 ): EventStatus {

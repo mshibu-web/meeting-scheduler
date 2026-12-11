@@ -1,7 +1,6 @@
-import type { SupabaseClient } from "@supabase/supabase-js";
-import type { Database } from "../src/types/database.types";
 import { expect, test } from "./support/admin-test";
 import {
+  createEvent,
   reflectPeriod,
   fillBasicSettings,
   getCard,
@@ -9,16 +8,7 @@ import {
   getSummary,
   getTimeline,
   selectTime,
-  TEST_SETTINGS,
 } from "./support/event-settings";
-
-async function createEvent(client: SupabaseClient<Database>, title: string) {
-  const { data, error } = await client.rpc("create_event", {
-    p_settings: { ...TEST_SETTINGS, title },
-  });
-  if (error) throw new Error(`テスト用の案件を作れません: ${error.code}`);
-  return data;
-}
 
 // 管理画面はPCでの利用を主とする。スマートフォンでは、はみ出しだけを確認する。
 test.describe("面談設定", () => {
@@ -92,7 +82,7 @@ test.describe("面談設定", () => {
     await expect(card).toContainText("0 / 0人");
 
     // 保存した内容を開き直す
-    await card.getByRole("link", { name: "面談設定を確認する" }).click();
+    await card.getByRole("link", { name: "面談設定", exact: true }).click();
     await expect(getField(page, "面談名")).toHaveValue(title);
     await expect(getField(page, "回答締切の日付")).toHaveValue("2099-01-12");
     await expect(getField(page, "回答締切の時刻の時")).toHaveValue("17");
@@ -209,7 +199,7 @@ test.describe("面談設定", () => {
     await add.click();
     await page.getByRole("button", { name: "保存する" }).click();
     const card = getCard(page, title);
-    await card.getByRole("link", { name: "面談設定を確認する" }).click();
+    await card.getByRole("link", { name: "面談設定", exact: true }).click();
     await expect(
       page.getByRole("button", { name: /^除外時間\dを取り消す/ }),
     ).toHaveCount(1);
@@ -255,7 +245,7 @@ test.describe("面談設定", () => {
       admin.client.rpc("start_collecting", { p_event_id: id });
     expect((await start()).error?.message).toBe("not_enough_slots");
 
-    await card.getByRole("link", { name: "面談設定を確認する" }).click();
+    await card.getByRole("link", { name: "面談設定", exact: true }).click();
     const summary = getSummary(page);
     await expect(summary).toContainText("対象4人に対して3枠");
     await selectTime(
@@ -300,7 +290,7 @@ test.describe("面談設定", () => {
     const card = getCard(page, title);
     await expect(card).toContainText("10人");
     await expect(card).toContainText("面談枠が1枠足りません");
-    await card.getByRole("link", { name: "面談設定を確認する" }).click();
+    await card.getByRole("link", { name: "面談設定", exact: true }).click();
     await expect(planned).toHaveValue("10");
   });
 
@@ -387,10 +377,9 @@ test.describe("案件の削除（確認ダイアログ）", () => {
     expect(error?.code).toBeUndefined();
 
     await page.goto("/admin");
-    // 受付を始めた案件には、ゴミ箱もリンクも表示しない
+    // 受付を始めた案件には、ゴミ箱を表示しない
     await expect(getCard(page, started)).toContainText("回答受付中");
     await expect(getCard(page, started).getByRole("button")).toHaveCount(0);
-    await expect(getCard(page, started).getByRole("link")).toHaveCount(0);
 
     const trash = page.getByRole("button", { name: `「${title}」を削除` });
     const box = await trash.boundingBox();

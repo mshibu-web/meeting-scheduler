@@ -159,6 +159,14 @@ test("別の施設の管理者は、案件を見ることも変えることも�
 
     await test.step("自分の案件は見える", async () => {
       expect(await countEvents(a)).toBe(1);
+      // 登録順の番号も、自分の園児の分だけ読める。
+      const { data, error } = await a
+        .from("children")
+        .select("registration_order")
+        .eq("event_id", eventId);
+      expect(error?.code).toBeUndefined();
+      expect(data).toHaveLength(1);
+      expect(data?.[0].registration_order).toEqual(expect.any(Number));
     });
 
     await test.step("別の施設の管理者には見えない", async () => {
@@ -195,6 +203,7 @@ test("別の施設の管理者は、案件を見ることも変えることも�
         a.from("events").delete().eq("id", eventId),
         a.from("children").insert({ event_id: eventId, name: "x" }),
         a.from("children").delete().eq("event_id", eventId),
+        a.from("children").update({ name: "x" }).eq("event_id", eventId),
       ];
       for (const { error } of await Promise.all(attempts)) {
         expect(error?.code).toBe("42501");

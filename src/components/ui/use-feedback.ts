@@ -4,16 +4,18 @@ const VISIBLE_MS = 4000;
 /** 文字の入力中に何度も表示しないよう、打ち終わるのを待つ時間 */
 const TYPING_DELAY_MS = 500;
 
-/** メッセージを表示する場所。日ごとのカードは、実施日の位置で表す。 */
-export type FeedbackTarget = "minutes" | "period" | `day-${number}`;
+type Feedback<Target> = { target: Target; message: string };
 
-type Feedback = { target: FeedbackTarget; message: string };
+export type FeedbackState<Target extends string> = ReturnType<
+  typeof useFeedback<Target>
+>;
 
-export type FeedbackState = ReturnType<typeof useFeedback>;
-
-/** 操作の結果を、変更した場所の近くに数秒だけ表示する。表示するのは常に1つ。 */
-export function useFeedback() {
-  const [feedback, setFeedback] = useState<Feedback | null>(null);
+/**
+ * 操作の結果を、変更した場所の近くに数秒だけ表示する。表示するのは常に1つ。
+ * Target は、メッセージを表示する場所の名前。
+ */
+export function useFeedback<Target extends string>() {
+  const [feedback, setFeedback] = useState<Feedback<Target> | null>(null);
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
 
   function clearTimers() {
@@ -32,7 +34,7 @@ export function useFeedback() {
 
   /** message が null なら、表示中のメッセージを消す。 */
   function showFeedback(
-    target: FeedbackTarget,
+    target: Target,
     message: string | null,
     { isTyping = false } = {},
   ) {
@@ -56,7 +58,7 @@ export function useFeedback() {
   return {
     showFeedback,
     feedbackMessage: feedback?.message ?? "",
-    feedbackOf: (target: FeedbackTarget) =>
+    feedbackOf: (target: Target) =>
       feedback?.target === target ? feedback.message : null,
   };
 }

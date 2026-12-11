@@ -125,7 +125,7 @@ test("外した日は反映しても復活せず、元の設定のまま戻せ�
   await tuesday.getByRole("button", { name: "この日は実施しない" }).click();
   await page.getByRole("button", { name: "保存する" }).click();
   await getCard(page, title)
-    .getByRole("link", { name: "面談設定を確認する" })
+    .getByRole("link", { name: "面談設定", exact: true })
     .click();
   await expect(getField(page, "面談期間の最終日")).toHaveValue("2099-01-22");
   await expect(excluded).toContainText("1月20日");
@@ -314,7 +314,7 @@ test("時間帯を、追加する日だけか、すべての実施日に使う�
   // 開き直すと、最も多い時間帯を表示する
   await page.getByRole("button", { name: "保存する" }).click();
   await getCard(page, title)
-    .getByRole("link", { name: "面談設定を確認する" })
+    .getByRole("link", { name: "面談設定", exact: true })
     .click();
   await expect(selectedTime(page, "開始時刻")).toHaveValue("13");
   await expect(selectedTime(page, "終了時刻")).toHaveValue("14");
@@ -384,7 +384,7 @@ test("祝日を除き、変更を反映でき、開き直しても保たれる",
   await getReflectButton(page).click();
   await page.getByRole("button", { name: "保存する" }).click();
   await getCard(page, title)
-    .getByRole("link", { name: "面談設定を確認する" })
+    .getByRole("link", { name: "面談設定", exact: true })
     .click();
   await expect(getDays(page)).toHaveCount(3);
   await expect(getField(page, "祝日を除く")).not.toBeChecked();
