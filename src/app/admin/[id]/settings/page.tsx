@@ -30,7 +30,10 @@ export default async function EventSettingsPage({
             />
           </ResetOnNavigation>
           <div className="mt-10 border-t border-border pt-6">
-            <DeleteEventButton eventId={event.id} />
+            <DeleteEventButton
+              eventId={event.id}
+              title={event.settings.title}
+            />
           </div>
         </>
       ) : (

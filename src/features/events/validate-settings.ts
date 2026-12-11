@@ -3,6 +3,7 @@ import { fromJst, isValidDate, isValidTime } from "@/domain/datetime/jst";
 import { generateSlots, type Slot } from "@/domain/slots/generate";
 import {
   findSlotSettingsErrors,
+  isBlankRange,
   isTimeUnit,
   toMinutes,
   type SlotSettingsError,
@@ -25,6 +26,7 @@ const SLOT_ERROR_MESSAGES: Record<SlotSettingsErrorCode, string> = {
     "準備時間は、0分（なし）または5分単位で入力してください。",
   "invalid-date": "日付を正しく入力してください。",
   "duplicate-date": "同じ日付がほかにもあります。",
+  "missing-time": "時刻を選んでください。",
   "invalid-time": "時刻を5分単位で入力してください。",
   "end-not-after-start": "終了時刻は、開始時刻より後にしてください。",
 };
@@ -49,6 +51,7 @@ export function validateEventSettings(
     errors.requiredChoices = "必須回答数は、最大回答数以下にしてください。";
   }
   for (const error of findSlotSettingsErrors(settings)) {
+    if (isOnBlankBreak(error, settings)) continue;
     errors[toPath(error)] = SLOT_ERROR_MESSAGES[error.code];
   }
   const answerDeadline = parseDeadline(settings.answerDeadline);
@@ -60,7 +63,12 @@ export function validateEventSettings(
   }
   if (Object.keys(errors).length > 0 || !answerDeadline) return { errors };
 
-  const slots = generateSlots(settings);
+  // 両方とも未入力の除外時間は、保存しない。
+  const days = settings.days.map((day) => ({
+    ...day,
+    breaks: day.breaks.filter((range) => !isBlankRange(range)),
+  }));
+  const slots = generateSlots({ ...settings, days });
   if (slots.length === 0) {
     errors.days =
       "この設定では面談枠が1つもできません。時間を見直してください。";
@@ -71,15 +79,27 @@ export function validateEventSettings(
   }
   if (Object.keys(errors).length > 0) return { errors };
 
-  return { settings, answerDeadline, slots };
+  return { settings: { ...settings, days }, answerDeadline, slots };
 }
 
-function toPath({ code, dayIndex, breakIndex }: SlotSettingsError): string {
+function isOnBlankBreak(
+  { dayIndex, breakIndex }: SlotSettingsError,
+  { days }: EventSettings,
+): boolean {
+  if (dayIndex === undefined || breakIndex === undefined) return false;
+  return isBlankRange(days[dayIndex].breaks[breakIndex]);
+}
+
+function toPath({
+  code,
+  dayIndex,
+  breakIndex,
+  field,
+}: SlotSettingsError): string {
   if (code === "invalid-meeting-minutes") return "meetingMinutes";
   if (code === "invalid-buffer-minutes") return "bufferMinutes";
-  if (breakIndex !== undefined) return `days.${dayIndex}.breaks.${breakIndex}`;
-  const isDateError = code === "invalid-date" || code === "duplicate-date";
-  return `days.${dayIndex}.${isDateError ? "date" : "time"}`;
+  const range = breakIndex === undefined ? "" : `.breaks.${breakIndex}`;
+  return `days.${dayIndex}${range}.${field ?? "date"}`;
 }
 
 function parseDeadline(value: string): Date | null {

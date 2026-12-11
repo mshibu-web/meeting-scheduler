@@ -1,14 +1,30 @@
 "use client";
 
 import { unstable_rethrow } from "next/navigation";
-import { useState, useTransition, type FormEvent, type ReactNode } from "react";
+import {
+  useRef,
+  useState,
+  useTransition,
+  type FormEvent,
+  type ReactNode,
+} from "react";
 import { Button } from "@/components/ui/button";
+import { FieldRow } from "@/components/ui/field-row";
 import { TextField } from "@/components/ui/text-field";
 import { useHydrated } from "@/components/ui/use-hydrated";
+import { buildTimeline } from "@/domain/slots/timeline";
 import type { SaveFailure } from "../actions";
+import { getPeriodFeedback } from "../feedback";
+import { MAX_CHILDREN, parsePlannedChildCount } from "../headcount";
 import type { EventSettingsInput } from "../schema";
-import { MeetingDaysFields } from "./meeting-days-fields";
-import { SlotPreview } from "./slot-preview";
+import { validateEventSettings } from "../validate-settings";
+import { DeadlineField } from "./deadline-field";
+import { SaveStatus } from "./save-status";
+import { ScheduleFields } from "./schedule-fields";
+import { SettingsSummary } from "./settings-summary";
+import { useFeedback } from "./use-feedback";
+import { useMeetingPeriod } from "./use-meeting-period";
+import { useUnsavedWarning } from "./use-unsaved-warning";
 
 type EventSettingsFormProps = {
   initialSettings: EventSettingsInput;
@@ -27,19 +43,61 @@ export function EventSettingsForm({
 }: EventSettingsFormProps) {
   const hydrated = useHydrated();
   const [settings, setSettings] = useState(initialSettings);
-  const [{ errors = {}, formError }, setFailure] = useState<SaveFailure>({});
+  const [savedSettings, setSavedSettings] = useState(initialSettings);
+  const [failure, setFailure] = useState<SaveFailure>({});
   const [pending, startTransition] = useTransition();
+  const feedback = useFeedback();
+  const { errors = {}, formError } = failure;
   const hasErrors = Object.keys(errors).length > 0;
+
+  const minutes = {
+    meetingMinutes: Number(settings.meetingMinutes),
+    bufferMinutes: Number(settings.bufferMinutes),
+  };
+  const timelines = settings.days.map((day) => buildTimeline(day, minutes));
+
+  function changeSettings(changed: EventSettingsInput) {
+    setSettings(changed);
+    // 誤りを指摘した後は、直した欄の表示がすぐ消えるよう、入力のたびに調べ直す。
+    if (failure.errors) {
+      const result = validateEventSettings(changed, new Date());
+      setFailure({ errors: "errors" in result ? result.errors : {} });
+    }
+  }
+
+  const periodRef = useRef<HTMLFieldSetElement>(null);
+  const periodState = useMeetingPeriod(
+    settings.days,
+    (days) => changeSettings({ ...settings, days }),
+    (days) =>
+      feedback.showFeedback("period", getPeriodFeedback({ ...settings, days })),
+  );
+
+  const hasUnsavedChanges =
+    periodState.isUnreflected ||
+    JSON.stringify(settings) !== JSON.stringify(savedSettings);
+  useUnsavedWarning(hasUnsavedChanges);
 
   function handleSubmit(event: FormEvent) {
     event.preventDefault();
+    if (periodState.isUnreflected) {
+      // 変更前の実施日のまま保存しないよう、期間の欄へ案内する。
+      periodRef.current?.scrollIntoView({ block: "center" });
+      periodRef.current?.focus({ preventScroll: true });
+      return;
+    }
     setFailure({});
     startTransition(async () => {
       try {
         setFailure(await onSave(settings));
       } catch (error) {
-        // redirect() などの Next.js の内部処理は、失敗として扱わない。
-        unstable_rethrow(error);
+        try {
+          // 保存できると一覧へ移動する（redirect）。これは失敗として扱わない。
+          unstable_rethrow(error);
+        } catch (redirectError) {
+          setSavedSettings(settings);
+          throw redirectError;
+        }
         setFailure({ formError: UNEXPECTED_ERROR_MESSAGE });
       }
     });
@@ -51,57 +109,64 @@ export function EventSettingsForm({
       value: settings[name],
       error: errors[name],
       onChange: (event: { target: { value: string } }) =>
-        setSettings({ ...settings, [name]: event.target.value }),
+        changeSettings({ ...settings, [name]: event.target.value }),
     };
   }
 
   return (
     <form onSubmit={handleSubmit} noValidate>
       {/* JavaScriptの準備が終わるまでは、操作しても反映されないため無効にする。 */}
-      <fieldset disabled={!hydrated} className="flex min-w-0 flex-col gap-6">
+      {/* PCでは、右の列に「まとめ」を固定する。スマートフォンでは日程の下に並ぶ。 */}
+      <fieldset
+        disabled={!hydrated}
+        className="grid min-w-0 grid-cols-[minmax(0,1fr)] items-start gap-6 lg:grid-cols-[minmax(0,1fr)_18rem]"
+      >
         <Section title="基本">
           <TextField label="面談名" required {...field("title")} />
-          <TextField label="クラス名" required {...field("className")} />
-          <TextField
-            label="回答締切"
-            hint="日本時間。最初の面談枠より前の、5分単位の日時にしてください。"
-            type="datetime-local"
-            step={300}
-            required
-            {...field("answerDeadline")}
+          <FieldRow>
+            <TextField label="クラス名" required {...field("className")} />
+            <TextField
+              label="対象人数（予定・人）"
+              type="number"
+              min={1}
+              max={MAX_CHILDREN}
+              required
+              {...field("plannedChildCount")}
+            />
+          </FieldRow>
+          <DeadlineField
+            value={settings.answerDeadline}
+            error={errors.answerDeadline}
+            onChange={(answerDeadline) =>
+              changeSettings({ ...settings, answerDeadline })
+            }
           />
         </Section>
 
         <Section title="日程">
-          <div className="grid gap-4 sm:grid-cols-2">
-            <TextField
-              label="1人あたりの面談時間（分）"
-              type="number"
-              min={5}
-              step={5}
-              required
-              {...field("meetingMinutes")}
-            />
-            <TextField
-              label="面談と面談の間の準備時間（分）"
-              hint="0にすると、準備時間なしになります。"
-              type="number"
-              min={0}
-              step={5}
-              required
-              {...field("bufferMinutes")}
-            />
-          </div>
-          <MeetingDaysFields
-            days={settings.days}
+          <ScheduleFields
+            settings={settings}
+            timelines={timelines}
             errors={errors}
-            onChange={(days) => setSettings({ ...settings, days })}
+            periodState={periodState}
+            periodRef={periodRef}
+            feedback={feedback}
+            onChange={changeSettings}
           />
-          <SlotPreview settings={settings} childCount={childCount} />
+          <p role="status" className="sr-only">
+            {feedback.feedbackMessage}
+          </p>
         </Section>
 
+        <SettingsSummary
+          timelines={timelines}
+          plannedChildCount={parsePlannedChildCount(settings.plannedChildCount)}
+          childCount={childCount}
+          requiredChoices={Number(settings.requiredChoices)}
+        />
+
         <Section title="回答条件">
-          <div className="grid gap-4 sm:grid-cols-2">
+          <FieldRow>
             <TextField
               label="最大回答数（件）"
               hint="保護者が選べる希望日時の数。1〜5件。"
@@ -120,17 +185,21 @@ export function EventSettingsForm({
               required
               {...field("requiredChoices")}
             />
-          </div>
+          </FieldRow>
         </Section>
 
-        {(formError || hasErrors) && (
-          <p role="alert" className="font-bold text-danger">
-            <span aria-hidden="true">⚠ </span>
-            {formError ??
-              "入力内容に誤りがあります。各項目を確認してください。"}
-          </p>
-        )}
-        <div>
+        <div className="flex flex-col items-start gap-4">
+          <SaveStatus
+            isUnreflected={periodState.isUnreflected}
+            hasUnsavedChanges={hasUnsavedChanges}
+          />
+          {(formError || hasErrors) && (
+            <p role="alert" className="font-bold text-danger">
+              <span aria-hidden="true">⚠ </span>
+              {formError ??
+                "入力内容に誤りがあります。各項目を確認してください。"}
+            </p>
+          )}
           <Button type="submit" disabled={pending}>
             {pending ? "保存中…" : "保存する"}
           </Button>
@@ -142,7 +211,7 @@ export function EventSettingsForm({
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <section className="flex flex-col gap-4 rounded-2xl bg-surface p-6 shadow-sm">
+    <section className="flex flex-col gap-4 rounded-2xl bg-surface p-4 shadow-sm sm:p-6">
       <h2 className="text-lg font-bold">{title}</h2>
       {children}
     </section>

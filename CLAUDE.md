@@ -22,6 +22,8 @@ npm run format         # Prettier で整形（format:check でチェックのみ
 npm test               # Vitest を1回実行（test:watch / test:coverage）
 npm run test:e2e       # Playwright（dev サーバーを自動起動。PC・スマホの2プロジェクト）
 npm run check          # typecheck + lint + format:check + test
+npm run holidays:update  # 内閣府の祝日データを取り込み直す（毎年2月以降。docs/design.md 8章「祝日データ」）
+node --test scripts/   # scripts/ のテスト（Vitest の対象外）
 
 npx vitest run src/path/to/file.test.ts      # 単一ファイル
 npx vitest run -t "テスト名"                  # 名前で絞り込み

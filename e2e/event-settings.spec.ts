@@ -2,10 +2,13 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "../src/types/database.types";
 import { expect, test } from "./support/admin-test";
 import {
-  addDays,
+  reflectPeriod,
   fillBasicSettings,
   getCard,
   getField,
+  getSummary,
+  getTimeline,
+  selectTime,
   TEST_SETTINGS,
 } from "./support/event-settings";
 
@@ -33,33 +36,50 @@ test.describe("面談設定", () => {
     await fillBasicSettings(page, title);
 
     // 2099-01-17（土）〜20（火）のうち、土日を除く2日
-    await addDays(page, "2099-01-17", "2099-01-20");
+    await reflectPeriod(page, "2099-01-17", "2099-01-20");
     const days = page.getByRole("group", { name: /^実施日\d/ });
     await expect(days).toHaveCount(2);
 
     const day1 = days.nth(0);
-    await expect(day1.getByLabel("日付")).toHaveValue("2099-01-19");
-    await day1.getByLabel("終了", { exact: true }).fill("15:00");
-    await expect(page.getByText("面談枠：12個")).toBeVisible(); // 3個＋9個
+    await expect(day1.getByLabel("日付", { exact: true })).toHaveValue(
+      "2099-01-19",
+    );
+    await expect(page.getByText(/2099年1月19日.*〜1月20日/)).toBeVisible();
+    await expect(page.getByText("実施日数：2日間")).toBeVisible();
 
+    const summary = getSummary(page);
+    await selectTime(day1, "終了", "15:00");
+    await expect(getTimeline(day1)).toHaveText(["14:00", "14:20", "14:40"]);
+    await expect(summary).toContainText("12枠"); // 3個＋9個
+
+    // 除外時間は、時刻の順に枠の間へ入る
     await day1.getByRole("button", { name: "除外時間を追加" }).click();
-    await day1.getByLabel("除外時間1の開始").fill("14:15");
-    await day1.getByLabel("除外時間1の終了").fill("14:30");
-    await expect(page.getByText("面談枠：11個")).toBeVisible();
+    await selectTime(day1, "除外時間1の開始", "14:15");
+    await selectTime(day1, "除外時間1の終了", "14:30");
+    await expect(getTimeline(day1)).toHaveText([
+      "14:00",
+      "除外 14:15〜14:30",
+      "14:30",
+    ]);
+    await expect(summary).toContainText("11枠");
     await day1
       .getByRole("button", { name: "この日の時間を全日にコピー" })
       .click();
-    await expect(page.getByText("面談枠：4個")).toBeVisible();
+    await expect(summary).toContainText("4枠");
 
     await days
       .nth(1)
       .getByRole("button", { name: "この日は実施しない" })
       .click();
-    await page.getByText("面談枠の時刻を見る").click();
-    await expect(page.getByText("14:00、14:30")).toBeVisible();
+    await expect(page.getByText("実施日数：1日間")).toBeVisible();
 
     await getField(page, "準備時間").fill("0");
-    await expect(page.getByText("14:00、14:30、14:45")).toBeVisible();
+    await expect(getTimeline(day1)).toHaveText([
+      "14:00",
+      "除外 14:15〜14:30",
+      "14:30",
+      "14:45",
+    ]);
     await page.getByRole("button", { name: "保存する" }).click();
 
     await expect(page).toHaveURL("/admin");
@@ -67,18 +87,23 @@ test.describe("面談設定", () => {
     await expect(card).toContainText("準備中");
     await expect(card).toContainText("2099年1月12日");
     await expect(card).toContainText("17:00");
-    await expect(card).toContainText("3個");
+    await expect(card).toContainText("3枠");
+    await expect(card).not.toContainText("足りません");
     await expect(card).toContainText("0 / 0人");
 
     // 保存した内容を開き直す
-    await card.getByRole("link", { name: "設定を開く" }).click();
+    await card.getByRole("link", { name: "面談設定を確認する" }).click();
     await expect(getField(page, "面談名")).toHaveValue(title);
-    await expect(getField(page, "回答締切")).toHaveValue("2099-01-12T17:00");
+    await expect(getField(page, "回答締切の日付")).toHaveValue("2099-01-12");
+    await expect(getField(page, "回答締切の時刻の時")).toHaveValue("17");
+    await expect(getField(page, "面談期間の初日")).toHaveValue("2099-01-19");
     await expect(getField(page, "準備時間")).toHaveValue("0");
     await expect(getField(page, "必須回答数")).toHaveValue("3");
     await expect(days).toHaveCount(1);
-    await expect(day1.getByLabel("終了", { exact: true })).toHaveValue("15:00");
-    await expect(day1.getByLabel("除外時間1の開始")).toHaveValue("14:15");
+    await expect(day1.getByLabel("終了の時", { exact: true })).toHaveValue(
+      "15",
+    );
+    await expect(day1.getByLabel("除外時間1の開始の分")).toHaveValue("15");
 
     await getField(page, "クラス名").fill("テスト別組");
     await page.getByRole("button", { name: "保存する" }).click();
@@ -90,6 +115,7 @@ test.describe("面談設定", () => {
     const create = page.getByRole("link", { name: "新しい面談案件を作る" });
     await create.click();
     await getField(page, "面談名").fill("保存していない入力");
+    page.once("dialog", (dialog) => dialog.accept());
 
     await page
       .getByRole("link", { name: "Meeting Scheduler 管理画面" })
@@ -105,15 +131,23 @@ test.describe("面談設定", () => {
     await expect(getField(page, "面談名")).toHaveAccessibleDescription(
       /面談名を入力してください/,
     );
-    await expect(page.getByText("実施日を追加してください。")).toBeVisible();
+    await expect(
+      page.getByText("面談期間を入力し、実施日を反映してください。"),
+    ).toBeVisible();
+
+    // 締切の日付だけを入れると、誤りは時刻の欄に移る
+    await getField(page, "回答締切の日付").fill("2099-01-12");
+    await expect(
+      getField(page, "回答締切の時刻の時"),
+    ).toHaveAccessibleDescription(/時刻を入力してください/);
 
     await fillBasicSettings(page, title);
-    await addDays(page, "2099-01-20", "2099-01-19");
-    await expect(page.getByText("追加できる日がありません")).toBeVisible();
+    await reflectPeriod(page, "2099-01-20", "2099-01-19");
+    await expect(page.getByText("最終日は、初日以降の日付に")).toBeVisible();
 
-    await addDays(page, "2099-01-19", "2099-01-19");
+    await reflectPeriod(page, "2099-01-19", "2099-01-19");
     const day1 = page.getByRole("group", { name: "実施日1" });
-    await day1.getByLabel("終了", { exact: true }).fill("13:00");
+    await selectTime(day1, "終了", "13:00");
     await getField(page, "必須回答数").fill("6");
     await page.getByRole("button", { name: "保存する" }).click();
     await expect(getField(page, "必須回答数")).toHaveAccessibleDescription(
@@ -126,21 +160,66 @@ test.describe("面談設定", () => {
       day1.getByText("終了時刻は、開始時刻より後にしてください。"),
     ).toBeVisible();
 
-    await day1.getByLabel("終了", { exact: true }).fill("17:00");
-    await getField(page, "回答締切").fill("2099-01-19T14:00");
+    await selectTime(day1, "終了", "17:00");
+    await getField(page, "回答締切の日付").fill("2099-01-19");
+    await selectTime(page, "回答締切の時刻", "14:00");
     await page.getByRole("button", { name: "保存する" }).click();
-    await expect(getField(page, "回答締切")).toHaveAccessibleDescription(
+    await expect(getField(page, "回答締切の日付")).toHaveAccessibleDescription(
       /最初の面談枠より前/,
     );
     await expect(getField(page, "面談名")).toHaveValue(title);
     await expect(page).toHaveURL("/admin/new");
   });
 
+  test("E02 除外時間の誤りは、欄を示し、直すか取り消すとすぐ消える", async ({
+    page,
+    mark,
+  }) => {
+    const title = `${mark} 除外時間`;
+    await page.goto("/admin/new");
+    await fillBasicSettings(page, title);
+    await reflectPeriod(page, "2099-01-19", "2099-01-19");
+    const day1 = page.getByRole("group", { name: /^実施日1/ });
+    const add = day1.getByRole("button", { name: "除外時間を追加" });
+
+    // 1つ目は空欄のまま、2つ目は開始だけを選ぶ。入力の途中でも枠数は消えない。
+    await add.click();
+    await expect(day1.getByText("未入力（このままなら")).toBeVisible();
+    await add.click();
+    await selectTime(day1, "除外時間2の開始", "14:10");
+    await expect(getSummary(page)).toContainText("9枠");
+
+    await page.getByRole("button", { name: "保存する" }).click();
+    const end = day1.getByLabel("除外時間2の終了の時");
+    await expect(end).toHaveAccessibleDescription(/時刻を選んでください/);
+    await expect(day1.getByLabel("除外時間1の開始の時")).not.toHaveAttribute(
+      "aria-invalid",
+    );
+
+    // 上の行を取り消すと、誤りは同じ行（繰り上がって1つ目）に付いたまま
+    await day1.getByRole("button", { name: "除外時間1を取り消す" }).click();
+    const moved = day1.getByLabel("除外時間1の終了の時");
+    await expect(moved).toHaveAccessibleDescription(/時刻を選んでください/);
+
+    await selectTime(day1, "除外時間1の終了", "14:20");
+    await expect(moved).not.toHaveAttribute("aria-invalid");
+    await expect(page.getByText("入力内容に誤りがあります")).toHaveCount(0);
+
+    // 空欄の行が残っていても保存でき、保存後は残らない
+    await add.click();
+    await page.getByRole("button", { name: "保存する" }).click();
+    const card = getCard(page, title);
+    await card.getByRole("link", { name: "面談設定を確認する" }).click();
+    await expect(
+      page.getByRole("button", { name: /^除外時間\dを取り消す/ }),
+    ).toHaveCount(1);
+  });
+
   test("E17 通信に失敗したら入力を残し、やり直せる", async ({ page, mark }) => {
     const title = `${mark} 通信`;
     await page.goto("/admin/new");
     await fillBasicSettings(page, title);
-    await addDays(page, "2099-01-19", "2099-01-19");
+    await reflectPeriod(page, "2099-01-19", "2099-01-19");
 
     await page.route("**/admin/new", (route) => route.abort());
     await page.getByRole("button", { name: "保存する" }).click();
@@ -168,17 +247,61 @@ test.describe("面談設定", () => {
     await page.goto("/admin");
     const card = getCard(page, title);
     await expect(card).toContainText("0 / 4人");
-    await expect(card).toContainText(
-      "面談枠が足りません（園児4人に対して1個）",
-    );
+    await expect(card).toContainText("未設定");
+    await expect(card).toContainText("面談枠が3枠足りません");
 
-    await card.getByRole("link", { name: "設定を開く" }).click();
-    await expect(page.getByText("園児4人に対して3個")).toBeVisible();
-    await page
-      .getByRole("group", { name: "実施日1" })
-      .getByLabel("終了", { exact: true })
-      .fill("17:00");
-    await expect(page.getByText("面談枠が足りません")).toBeHidden();
+    // 登録人数より枠が少ないと、画面を通さなくても受付を始められない
+    const start = () =>
+      admin.client.rpc("start_collecting", { p_event_id: id });
+    expect((await start()).error?.message).toBe("not_enough_slots");
+
+    await card.getByRole("link", { name: "面談設定を確認する" }).click();
+    const summary = getSummary(page);
+    await expect(summary).toContainText("対象4人に対して3枠");
+    await selectTime(
+      page.getByRole("group", { name: /^実施日1/ }),
+      "終了",
+      "17:00",
+    );
+    await expect(summary).toContainText("人数分の枠があります");
+
+    // 予定は100人で足りないままでも、登録人数分の枠があれば受付を始められる
+    await getField(page, "対象人数").fill("100");
+    await expect(summary).toContainText("面談枠が91枠足りません");
+    await page.getByRole("button", { name: "保存する" }).click();
+    await expect(getCard(page, title)).toContainText("面談枠が91枠足りません");
+    expect((await start()).error?.code).toBeUndefined();
+  });
+
+  test("E03 予定人数に対する不足を表示し、足りなくても保存できる", async ({
+    page,
+    mark,
+  }) => {
+    const title = `${mark} 予定人数`;
+    await page.goto("/admin/new");
+    await fillBasicSettings(page, title);
+    await reflectPeriod(page, "2099-01-19", "2099-01-19"); // 9枠
+    const planned = getField(page, "対象人数");
+    const summary = getSummary(page);
+
+    await planned.fill("9");
+    await expect(summary).toContainText("人数分の枠があります");
+    await planned.fill("10");
+    await expect(summary).toContainText("面談枠が1枠足りません");
+    await expect(summary).toContainText("実施日や時間帯を追加してください");
+
+    await planned.fill("101");
+    await page.getByRole("button", { name: "保存する" }).click();
+    await expect(planned).toHaveAccessibleDescription(/1〜100人/);
+    await planned.fill("10");
+    await expect(planned).not.toHaveAttribute("aria-invalid");
+
+    await page.getByRole("button", { name: "保存する" }).click();
+    const card = getCard(page, title);
+    await expect(card).toContainText("10人");
+    await expect(card).toContainText("面談枠が1枠足りません");
+    await card.getByRole("link", { name: "面談設定を確認する" }).click();
+    await expect(planned).toHaveValue("10");
   });
 
   for (const path of [
@@ -245,6 +368,50 @@ test.describe("案件の削除（確認ダイアログ）", () => {
 
     await page.goto("/admin");
     await expect(getCard(page, title)).toBeVisible();
+  });
+
+  test("一覧のゴミ箱から、案件名を確かめて削除できる", async ({
+    page,
+    admin,
+    mark,
+  }) => {
+    const title = `${mark} 一覧から削除`;
+    const other = `${mark} 残す案件`;
+    const started = `${mark} 受付中`;
+    await createEvent(admin.client, title);
+    await createEvent(admin.client, other);
+    const startedId = await createEvent(admin.client, started);
+    const { error } = await admin.client.rpc("start_collecting", {
+      p_event_id: startedId,
+    });
+    expect(error?.code).toBeUndefined();
+
+    await page.goto("/admin");
+    // 受付を始めた案件には、ゴミ箱もリンクも表示しない
+    await expect(getCard(page, started)).toContainText("回答受付中");
+    await expect(getCard(page, started).getByRole("button")).toHaveCount(0);
+    await expect(getCard(page, started).getByRole("link")).toHaveCount(0);
+
+    const trash = page.getByRole("button", { name: `「${title}」を削除` });
+    const box = await trash.boundingBox();
+    expect(Math.min(box?.width ?? 0, box?.height ?? 0)).toBeGreaterThanOrEqual(
+      44,
+    );
+
+    await trash.click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog).toContainText(title);
+    await expect(
+      dialog.getByRole("button", { name: "キャンセル" }),
+    ).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(dialog).toBeHidden();
+    await expect(getCard(page, title)).toBeVisible();
+
+    await trash.click();
+    await dialog.getByRole("button", { name: "削除する" }).click();
+    await expect(getCard(page, title)).toHaveCount(0);
+    await expect(getCard(page, other)).toBeVisible();
   });
 
   test("処理中は閉じず、二重に実行されない。成功すると一覧へ移動する", async ({
@@ -346,5 +513,21 @@ test("管理画面が横にはみ出さない", async ({ page, admin, mark }) =>
       () => document.documentElement.scrollWidth - window.innerWidth,
     );
     expect(overflow, path).toBeLessThanOrEqual(0);
+  }
+});
+
+test("管理画面に、タイムゾーンの表記を出さない", async ({
+  page,
+  admin,
+  mark,
+}) => {
+  const id = await createEvent(admin.client, `${mark} 表記`);
+  for (const path of ["/admin", "/admin/new", `/admin/${id}/settings`]) {
+    await page.goto(path);
+    await expect(page.locator("main h1")).toBeVisible();
+    // 内部の日時処理は日本時間のまま。画面の文言だけを確かめる。
+    await expect(page.locator("body"), path).not.toContainText(
+      /日本時間|JST|Asia\/Tokyo|UTC|GMT/,
+    );
   }
 });

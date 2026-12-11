@@ -27,27 +27,45 @@ export function getCurrentStatus(
     : event.status;
 }
 
+export type NextAction = {
+  message: string;
+  /** その操作を行う画面。まだ画面がない操作には付けない。 */
+  link?: { label: string; href: string };
+};
+
 /** 一覧に表示する「次にやること」。 */
 export function getNextAction(
-  status: EventStatus,
-  answerDeadline: Date,
+  event: { id: string; status: EventStatus; answerDeadline: Date },
   now: Date,
-): string {
-  const isClosed = hasReached(answerDeadline, now);
-  switch (status) {
+): NextAction {
+  const isClosed = hasReached(event.answerDeadline, now);
+  const settingsHref = `/admin/${event.id}/settings`;
+  // 名簿・日程調整などの画面へのリンクは、その画面を作る工程（6〜9）で加える。
+  switch (event.status) {
     case "preparing":
       return isClosed
-        ? "回答締切を過ぎています。設定で締切を変更してください。"
-        : "設定を確認し、園児の名簿を登録してください。";
+        ? {
+            message: "回答締切を過ぎています。",
+            link: { label: "回答締切を変更する", href: settingsHref },
+          }
+        : {
+            message: "面談の日程と人数を確認してください。",
+            link: { label: "面談設定を確認する", href: settingsHref },
+          };
     case "collecting":
-      return isClosed
-        ? "回答の受付が終わりました。日程の調整を始めてください。"
-        : "回答の状況を確認してください。";
+      return {
+        message: isClosed
+          ? "回答の受付が終わりました。日程の調整を始めてください。"
+          : "回答の状況を確認してください。",
+      };
     case "adjusting":
-      return "日程を確認し、確定してください。";
+      return { message: "日程を確認し、確定してください。" };
     case "confirmed":
-      return "面談が終わったら、案件を終了してください。";
+      return { message: "面談が終わったら、案件を終了してください。" };
     case "ended":
-      return "終了しています。個人情報は、保存期間の後に自動で削除されます。";
+      return {
+        message:
+          "終了しています。個人情報は、保存期間の後に自動で削除されます。",
+      };
   }
 }

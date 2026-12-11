@@ -2,9 +2,11 @@
  * 日本時間の計算。サーバーは世界標準時（UTC）で動くため、実行環境の時刻設定に頼らない。
  * 日付は "2027-01-18"、時刻は "14:00" の形の文字列で扱う。日本には夏時間がなく、常に+9時間。
  */
+import { isHoliday } from "./holidays";
+
 const JST_OFFSET_MS = 9 * 60 * 60 * 1000;
 /** 一度に並べる日付の上限。入力の誤りで、大量の日付ができるのを防ぐ。 */
-const MAX_LISTED_DATES = 100;
+export const MAX_LISTED_DATES = 100;
 
 export function isValidDate(date: string): boolean {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return false;
@@ -50,16 +52,26 @@ export function toJstDateTime(instant: Date): string {
 export function listDates(
   from: string,
   to: string,
-  { skipWeekends }: { skipWeekends: boolean },
+  {
+    skipWeekends,
+    skipHolidays,
+  }: { skipWeekends: boolean; skipHolidays: boolean },
 ): string[] {
   if (!isValidDate(from) || !isValidDate(to)) return [];
   const dates: string[] = [];
   const day = new Date(`${from}T00:00:00Z`);
   const last = new Date(`${to}T00:00:00Z`);
   while (day <= last && dates.length < MAX_LISTED_DATES) {
-    const isWeekend = day.getUTCDay() === 0 || day.getUTCDay() === 6;
-    if (!(skipWeekends && isWeekend)) dates.push(toUtcDate(day));
+    const date = toUtcDate(day);
+    const isSkipped =
+      (skipWeekends && isWeekend(date)) || (skipHolidays && isHoliday(date));
+    if (!isSkipped) dates.push(date);
     day.setUTCDate(day.getUTCDate() + 1);
   }
   return dates;
+}
+
+export function isWeekend(date: string): boolean {
+  const dayOfWeek = new Date(`${date}T00:00:00Z`).getUTCDay();
+  return dayOfWeek === 0 || dayOfWeek === 6;
 }

@@ -251,6 +251,7 @@ export type Database = {
           max_choices: number;
           meeting_minutes: number;
           owner_id: string;
+          planned_child_count: number | null;
           purge_at: string;
           required_choices: number;
           schedule_version: number;
@@ -271,6 +272,7 @@ export type Database = {
           max_choices: number;
           meeting_minutes: number;
           owner_id: string;
+          planned_child_count?: number | null;
           purge_at?: never;
           required_choices: number;
           schedule_version?: number;
@@ -290,6 +292,7 @@ export type Database = {
           max_choices?: number;
           meeting_minutes?: number;
           owner_id?: string;
+          planned_child_count?: number | null;
           purge_at?: never;
           required_choices?: number;
           schedule_version?: number;
@@ -411,6 +414,10 @@ export type Database = {
       create_event: { Args: { p_settings: Json }; Returns: string };
       delete_child: { Args: { p_child_id: string }; Returns: undefined };
       delete_event: { Args: { p_event_id: string }; Returns: undefined };
+      delete_test_event: {
+        Args: { p_event_id: string; p_mark: string };
+        Returns: undefined;
+      };
       end_event: { Args: { p_event_id: string }; Returns: undefined };
       extend_answer_deadline: {
         Args: { p_deadline: string; p_event_id: string };

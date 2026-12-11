@@ -11,6 +11,7 @@ export const metadata: Metadata = { title: "新しい面談案件" };
 const INITIAL_SETTINGS: EventSettingsInput = {
   title: "",
   className: "",
+  plannedChildCount: "",
   answerDeadline: "",
   meetingMinutes: "15",
   bufferMinutes: "5",

@@ -1,4 +1,5 @@
-import { useId, type ComponentProps } from "react";
+import { useId, type ComponentProps, type ReactNode } from "react";
+import { FieldError } from "./field-error";
 
 type TextFieldProps = Omit<
   ComponentProps<"input">,
@@ -7,9 +8,17 @@ type TextFieldProps = Omit<
   label: string;
   hint?: string;
   error?: string;
+  /** 入力欄の右端に重ねる部品。マウスで操作する端末でだけ表示する。 */
+  trailing?: ReactNode;
 };
 
-export function TextField({ label, hint, error, ...props }: TextFieldProps) {
+export function TextField({
+  label,
+  hint,
+  error,
+  trailing,
+  ...props
+}: TextFieldProps) {
   const id = useId();
   const hintId = `${id}-hint`;
   const errorId = `${id}-error`;
@@ -17,29 +26,34 @@ export function TextField({ label, hint, error, ...props }: TextFieldProps) {
     .filter(Boolean)
     .join(" ");
 
+  // 4つの行（項目名・説明・入力欄・エラー）。FieldRow の中では、隣の欄と行の高さがそろう。
   return (
-    <div className="flex flex-col gap-1">
-      <label htmlFor={id} className="font-bold">
+    <div className="row-span-4 grid min-w-0 grid-cols-1 grid-rows-subgrid content-start">
+      <label htmlFor={id} className="row-start-1 font-bold">
         {label}
       </label>
       {hint && (
-        <p id={hintId} className="text-sm text-muted">
+        <p id={hintId} className="row-start-2 mt-1 text-sm text-muted">
           {hint}
         </p>
       )}
-      <input
-        id={id}
-        aria-invalid={error ? true : undefined}
-        aria-describedby={describedBy || undefined}
-        className="min-h-12 rounded-lg border border-border bg-surface px-3 focus-visible:outline-3 focus-visible:outline-primary aria-invalid:border-2 aria-invalid:border-danger"
-        {...props}
-      />
-      {error && (
-        <p id={errorId} className="text-sm font-bold text-danger">
-          <span aria-hidden="true">⚠ </span>
-          {error}
-        </p>
-      )}
+      <div className="relative row-start-3 mt-1 grid grid-cols-1">
+        <input
+          id={id}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={describedBy || undefined}
+          className={`min-h-12 min-w-0 rounded-lg border border-border bg-surface px-3 focus-visible:outline-3 focus-visible:outline-primary aria-invalid:border-2 aria-invalid:border-danger ${trailing ? "pointer-fine:pr-13 pointer-fine:[&::-webkit-calendar-picker-indicator]:hidden" : ""}`}
+          {...props}
+        />
+        {trailing && (
+          <div className="absolute inset-y-0 right-0 hidden pointer-fine:block">
+            {trailing}
+          </div>
+        )}
+      </div>
+      <div className="row-start-4">
+        <FieldError id={errorId} message={error} />
+      </div>
     </div>
   );
 }

@@ -1,15 +1,22 @@
-type SlotShortageWarningProps = { slotCount: number; childCount: number };
+type SlotShortageWarningProps = { slotCount: number; neededCount: number };
 
-/** 園児の数に対して面談枠が足りないときの警告（URLの配布前に気づけるようにする）。 */
+/** 人数に対して面談枠が足りないときの警告（URLの配布前に気づけるようにする）。 */
 export function SlotShortageWarning({
   slotCount,
-  childCount,
+  neededCount,
 }: SlotShortageWarningProps) {
-  if (slotCount >= childCount) return null;
+  const shortage = neededCount - slotCount;
+  if (shortage <= 0) return null;
   return (
-    <p className="font-bold text-danger">
-      <span aria-hidden="true">⚠ </span>
-      面談枠が足りません（園児{childCount}人に対して{slotCount}個）。
-    </p>
+    <div className="rounded-lg border-2 border-danger p-3">
+      <p className="text-lg font-bold text-danger">
+        <span aria-hidden="true">⚠ </span>
+        面談枠が{shortage}枠足りません
+      </p>
+      <p className="text-sm">
+        対象{neededCount}人に対して{slotCount}
+        枠です。実施日や時間帯を追加してください。
+      </p>
+    </div>
   );
 }

@@ -19,6 +19,8 @@ export type EventSummary = {
   answerDeadline: Date;
   autoEndAt: Date;
   slotCount: number;
+  /** 予定している対象人数（未設定なら null） */
+  plannedChildCount: number | null;
   /** 対象外を除いた園児の数 */
   childCount: number;
   responseCount: number;
@@ -32,7 +34,7 @@ export async function listEvents(now: Date): Promise<EventSummary[]> {
     .from("events")
     .select(
       `id, title, class_name, status, answer_deadline, ended_at, auto_end_at,
-       slots(count), children(is_excluded, responses(child_id))`,
+       planned_child_count, slots(count), children(is_excluded, responses(child_id))`,
     )
     .order("created_at", { ascending: false });
   if (error) throw new Error(`list_events: ${error.code}`);
@@ -47,6 +49,7 @@ export async function listEvents(now: Date): Promise<EventSummary[]> {
       answerDeadline: new Date(event.answer_deadline),
       autoEndAt: new Date(event.auto_end_at),
       slotCount: event.slots[0].count,
+      plannedChildCount: event.planned_child_count,
       childCount: children.length,
       responseCount: children.filter((child) => child.responses).length,
     };
@@ -70,8 +73,8 @@ export async function getEvent(id: string, now: Date): Promise<EventDetail> {
     .from("events")
     .select(
       `id, title, class_name, status, answer_deadline, ended_at, auto_end_at,
-       meeting_minutes, buffer_minutes, max_choices, required_choices,
-       children(is_excluded),
+       planned_child_count, meeting_minutes, buffer_minutes, max_choices,
+       required_choices, children(is_excluded),
        event_days(date, start_time, end_time, event_breaks(start_time, end_time))`,
     )
     .eq("id", id)
@@ -88,6 +91,8 @@ export async function getEvent(id: string, now: Date): Promise<EventDetail> {
     settings: {
       title: event.title,
       className: event.class_name,
+      // 予定人数の項目ができる前の案件では、未設定になっている。
+      plannedChildCount: event.planned_child_count?.toString() ?? "",
       answerDeadline: toJstDateTime(new Date(event.answer_deadline)),
       meetingMinutes: String(event.meeting_minutes),
       bufferMinutes: String(event.buffer_minutes),

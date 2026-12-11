@@ -72,7 +72,13 @@ async function startAdminSession(): Promise<AdminSession> {
   return { client, cookies };
 }
 
-/** テスト用アカウントのもので、今回の印がある案件だけを削除する。 */
+/** 1つのテストで作る案件の上限。超えていたら、想定外とみなして1件も削除しない。 */
+const MAX_EVENTS_PER_TEST = 5;
+
+/**
+ * テスト用アカウントのもので、今回の印がある案件だけを削除する。
+ * 受付開始後の案件も消せる、開発用DB専用の関数を使う（docs/test-cleanup.md）。
+ */
 async function deleteMarkedEvents(
   client: SupabaseClient<Database>,
   mark: string,
@@ -84,9 +90,15 @@ async function deleteMarkedEvents(
   if (error) throw new Error(`テスト用の案件を確認できません: ${error.code}`);
   if (data.length === 0) return;
 
+  if (data.length > MAX_EVENTS_PER_TEST) {
+    throw new Error(`テスト用の案件が多すぎます: ${data.length}件`);
+  }
   console.log(`テスト用の案件を削除します: ${data.length}件`);
   for (const { id } of data) {
-    const result = await client.rpc("delete_event", { p_event_id: id });
+    const result = await client.rpc("delete_test_event", {
+      p_event_id: id,
+      p_mark: mark,
+    });
     if (result.error) {
       throw new Error(`テスト用の案件を削除できません: ${result.error.code}`);
     }

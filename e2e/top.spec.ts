@@ -11,6 +11,7 @@ test("トップページから管理者ログインへ進める", async ({ page 
   await expect(
     page.getByRole("link", { name: "管理者ログイン" }),
   ).toHaveAttribute("href", "/login");
+  await expect(page.getByText("保護者の方は")).toHaveCount(0);
 });
 
 test("横スクロールが発生しない", async ({ page }) => {

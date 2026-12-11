@@ -332,6 +332,41 @@ begin
   perform pg_temp.expect('直接の書き込み', pg_temp.error_as('authenticated', a,
     'update public.events set status = ''confirmed'''), 'permission_denied');
 
+  -- 予定人数と、登録した人数による受付開始の可否（枠は3つ）
+  declare
+    v_planned uuid;
+    v_count text;
+  begin
+    v_planned := pg_temp.run_as('authenticated', a, format('select public.create_event(%L)', v_settings));
+    perform pg_temp.expect('予定人数は未設定でもよい',
+      (select e.planned_child_count::text from public.events e where e.id = v_planned), null);
+    foreach v_count in array array['1', '100', '25'] loop
+      perform pg_temp.run_as('authenticated', a, format('select public.update_event_settings(%L, %L)', v_planned,
+        v_settings || jsonb_build_object('planned_child_count', v_count::integer)));
+      perform pg_temp.expect('予定人数の保存', pg_temp.run_as('authenticated', a,
+        format('select planned_child_count from public.events where id = %L', v_planned)), v_count);
+    end loop;
+    foreach v_count in array array['0', '-1', '101', '99999999999', '"x"', '1.5'] loop
+      perform pg_temp.expect('予定人数の誤り ' || v_count, pg_temp.error_as('authenticated', a,
+        format('select public.update_event_settings(%L, %L)', v_planned,
+          v_settings || jsonb_build_object('planned_child_count', v_count::jsonb))), 'invalid_settings');
+    end loop;
+    perform pg_temp.expect('誤りでは変わらない',
+      (select e.planned_child_count::text from public.events e where e.id = v_planned), '25');
+    perform pg_temp.expect('他人からは予定人数も見えない', pg_temp.run_as('authenticated', b,
+      format('select planned_child_count from public.events where id = %L', v_planned)), null);
+
+    -- 予定は25人でも、実際の登録人数（対象外を除く）で判定する。
+    perform pg_temp.run_as('authenticated', a, format(
+      'select public.add_children(%L, array[''x1'', ''x2'', ''x3'', ''x4''])', v_planned));
+    perform pg_temp.expect('登録人数より枠が少ない開始', pg_temp.error_as('authenticated', a,
+      format('select public.start_collecting(%L)', v_planned)), 'not_enough_slots');
+    perform pg_temp.run_as('authenticated', a, format('select public.set_child_excluded(%L, true)',
+      (select c.id from public.children c where c.event_id = v_planned and c.name = 'x4')));
+    perform pg_temp.expect('登録人数と枠が同数の開始', pg_temp.error_as('authenticated', a,
+      format('select public.start_collecting(%L)', v_planned)), 'ok');
+  end;
+
   -- 受付開始。以後、設定は変えられない。
   perform pg_temp.expect('枠が足りない開始', pg_temp.error_as('authenticated', a, format(
     'select public.start_collecting(public.create_event(%L))', v_settings || '{"slots":[]}')), 'not_enough_slots');

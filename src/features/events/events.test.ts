@@ -2,7 +2,12 @@ import { describe, expect, test, vi } from "vitest";
 import { fromJst, toJstDateTime } from "@/domain/datetime/jst";
 import { toUserMessage } from "@/lib/db-error";
 import type { EventSettingsInput } from "./schema";
-import { getCurrentStatus, getNextAction } from "./status";
+import {
+  EVENT_STATUSES,
+  getCurrentStatus,
+  getNextAction,
+  type EventStatus,
+} from "./status";
 import { validateEventSettings } from "./validate-settings";
 
 const NOW = fromJst("2027-01-04", "09:00");
@@ -18,6 +23,7 @@ function day(
 const INPUT: EventSettingsInput = {
   title: "個人面談",
   className: "テスト組",
+  plannedChildCount: "25",
   answerDeadline: "2027-01-12T17:00",
   meetingMinutes: "15",
   bufferMinutes: "5",
@@ -71,6 +77,19 @@ describe("面談設定の検証", () => {
       "className",
       "50文字以内",
     ],
+    ["対象人数が空", { plannedChildCount: "" }, "plannedChildCount", "数字"],
+    [
+      "対象人数が0人",
+      { plannedChildCount: "0" },
+      "plannedChildCount",
+      "1〜100",
+    ],
+    [
+      "対象人数が101人",
+      { plannedChildCount: "101" },
+      "plannedChildCount",
+      "1〜100",
+    ],
     ["面談時間が文字", { meetingMinutes: "abc" }, "meetingMinutes", "数字"],
     ["面談時間が小数", { meetingMinutes: "7.5" }, "meetingMinutes", "数字"],
     ["面談時間が負", { meetingMinutes: "-5" }, "meetingMinutes", "数字"],
@@ -80,7 +99,7 @@ describe("面談設定の検証", () => {
     ["最大回答数が0件", { maxChoices: "0" }, "maxChoices", "1〜5件"],
     ["最大回答数が6件", { maxChoices: "6" }, "maxChoices", "1〜5件"],
     ["必須が最大を超える", { maxChoices: "2" }, "requiredChoices", "以下"],
-    ["実施日がない", { days: [] }, "days", "追加してください"],
+    ["実施日がない", { days: [] }, "days", "反映してください"],
     [
       "実施日が多すぎる",
       { days: Array(101).fill(day("2027-01-18")) },
@@ -97,20 +116,45 @@ describe("面談設定の検証", () => {
     [
       "終了が開始より前",
       { days: [{ ...day("2027-01-18"), endTime: "13:00" }] },
-      "days.0.time",
+      "days.0.endTime",
       "後に",
     ],
     [
-      "時刻が空",
+      "時刻が未入力",
       { days: [{ ...day("2027-01-18"), endTime: "" }] },
-      "days.0.time",
-      "時刻",
+      "days.0.endTime",
+      "選んで",
     ],
     [
-      "除外時間の誤り",
+      "時刻が5分単位でない",
+      { days: [{ ...day("2027-01-18"), startTime: "14:03" }] },
+      "days.0.startTime",
+      "5分単位",
+    ],
+    [
+      "除外時間の順番が逆",
       { days: [day("2027-01-18", [{ startTime: "14:30", endTime: "14:30" }])] },
-      "days.0.breaks.0",
+      "days.0.breaks.0.endTime",
       "後に",
+    ],
+    [
+      "除外時間の終了だけ未入力（未入力の行の後でも、位置を間違えない）",
+      {
+        days: [
+          day("2027-01-18", [
+            { startTime: "", endTime: "" },
+            { startTime: "14:10", endTime: "" },
+          ]),
+        ],
+      },
+      "days.0.breaks.1.endTime",
+      "選んで",
+    ],
+    [
+      "除外時間の開始だけ未入力",
+      { days: [day("2027-01-18", [{ startTime: "", endTime: "14:30" }])] },
+      "days.0.breaks.0.startTime",
+      "選んで",
     ],
     ["枠が1つもできない", { meetingMinutes: "120" }, "days", "1つもできません"],
     ["締切が空", { answerDeadline: "" }, "answerDeadline", "入力してください"],
@@ -144,14 +188,30 @@ describe("面談設定の検証", () => {
     expect(errors[path]).toContain(message);
   });
 
+  test("両方とも未入力の除外時間は、誤りにせず、保存もしない", () => {
+    const blank = { startTime: "", endTime: "" };
+    const filled = { startTime: "14:10", endTime: "14:20" };
+    const result = validate({
+      days: [day("2027-01-18", [blank, filled, blank])],
+    });
+    if ("errors" in result) throw new Error(JSON.stringify(result.errors));
+    expect(result.settings.days[0].breaks).toEqual([filled]);
+    expect(result.slots.map(({ startsAt }) => toJstDateTime(startsAt))).toEqual(
+      ["2027-01-18T14:20", "2027-01-18T14:40"],
+    );
+  });
+
   test("境界の値を受け付ける", () => {
     expect(
       errorsOf({
         title: "😀".repeat(100),
+        plannedChildCount: "1",
         maxChoices: "3",
         answerDeadline: "2027-01-18T13:55",
       }),
     ).toEqual({});
+    // 枠は3つしかできないが、準備中は人数に足りなくても保存できる。
+    expect(errorsOf({ plannedChildCount: "100" })).toEqual({});
   });
 
   test("締切は、最も早い実施日の枠と比べる", () => {
@@ -202,9 +262,24 @@ describe("案件の状態", () => {
   test("締切ちょうどから「次にやること」が変わる", () => {
     const deadline = fromJst("2027-01-12", "17:00");
     const before = new Date(deadline.getTime() - 1);
-    expect(getNextAction("collecting", deadline, before)).toContain("状況");
-    expect(getNextAction("collecting", deadline, deadline)).toContain("調整");
-    expect(getNextAction("preparing", deadline, deadline)).toContain("過ぎて");
+    const action = (status: EventStatus, now: Date) =>
+      getNextAction({ id: "x", status, answerDeadline: deadline }, now);
+    expect(action("collecting", before).message).toContain("状況");
+    expect(action("collecting", deadline).message).toContain("調整");
+    expect(action("preparing", before).link?.label).toContain("設定");
+    expect(action("preparing", deadline).link?.label).toContain("締切");
+  });
+
+  test("まだ画面がない操作には、リンクを付けない", () => {
+    for (const status of EVENT_STATUSES) {
+      const { link } = getNextAction(
+        { id: "x", status, answerDeadline: NOW },
+        NOW,
+      );
+      expect(link?.href).toBe(
+        status === "preparing" ? "/admin/x/settings" : undefined,
+      );
+    }
   });
 });
 

@@ -69,6 +69,68 @@ test("未ログインでは、どのテーブルも関数も使えない", async
   expect(error?.code).toBe("42501");
 });
 
+test("テスト案件の削除関数は、本人の、印がある案件だけを削除する", async () => {
+  const mark = `[TEST:${randomUUID()}]`;
+  const otherMark = `[TEST:${randomUUID()}]`;
+  const anon = connect();
+  const a = await connectAs("A");
+  const b = await connectAs("B");
+
+  const createEvent = async (client: typeof a, title: string) => {
+    const { data, error } = await client.rpc("create_event", {
+      p_settings: { ...SETTINGS, title },
+    });
+    if (error) throw new Error(`テスト用の案件を作れません: ${error.code}`);
+    return data;
+  };
+  const deleteAs = async (client: typeof a, id: string, givenMark = mark) => {
+    const { error } = await client.rpc("delete_test_event", {
+      p_event_id: id,
+      p_mark: givenMark,
+    });
+    return error && (error.code === "42501" ? error.code : error.message);
+  };
+  const exists = async (client: typeof a, id: string) => {
+    const { data } = await client.from("events").select("id").eq("id", id);
+    return data?.length === 1;
+  };
+
+  const marked = await createEvent(a, `${mark} 削除の確認`);
+  // 印が先頭にないため、この関数では消せない案件（準備中なので通常の削除で片付ける）
+  const unmarked = await createEvent(a, `削除の確認 ${mark}`);
+  try {
+    const started = await a.rpc("start_collecting", { p_event_id: marked });
+    expect(started.error?.code).toBeUndefined();
+
+    expect(await deleteAs(anon, marked)).toBe("42501");
+    expect(await deleteAs(b, marked)).toBe("not_found");
+    expect(await deleteAs(a, marked, otherMark)).toBe("not_found");
+    expect(await deleteAs(a, marked, "")).toBe("not_found");
+    expect(await deleteAs(a, unmarked)).toBe("not_found");
+    expect(await exists(a, marked)).toBe(true);
+    expect(await exists(a, unmarked)).toBe(true);
+
+    // 本来の削除ルールは変わらない：受付開始後は、通常の削除では消せない。
+    const normal = await a.rpc("delete_event", { p_event_id: marked });
+    expect(normal.error?.message).toBe("invalid_status");
+
+    // 登録用テーブルは、APIからは存在も見えない。
+    for (const client of [anon, a]) {
+      const { error } = await client
+        .schema("test_support" as "public")
+        .from("events")
+        .select("*");
+      expect(error?.code).toBe("PGRST106");
+    }
+  } finally {
+    const result = await deleteAs(a, marked);
+    await a.rpc("delete_event", { p_event_id: unmarked });
+    expect(result).toBeNull();
+  }
+  expect(await exists(a, marked)).toBe(false);
+  expect(await exists(a, unmarked)).toBe(false);
+});
+
 test("別の施設の管理者は、案件を見ることも変えることもできない", async () => {
   const title = `[TEST:${randomUUID()}] 権限の確認`;
   const a = await connectAs("A");

@@ -27,7 +27,7 @@ export async function createEvent(
     p_settings: toDbSettings(result),
   });
   if (error) return { formError: toUserMessage("create_event", error) };
-  redirect("/admin");
+  redirectToSavedList();
 }
 
 export async function updateEvent(
@@ -45,7 +45,7 @@ export async function updateEvent(
   });
   if (error)
     return { formError: toUserMessage("update_event_settings", error) };
-  redirect("/admin");
+  redirectToSavedList();
 }
 
 export async function deleteEvent(eventId: string): Promise<{ error: string }> {
@@ -54,6 +54,11 @@ export async function deleteEvent(eventId: string): Promise<{ error: string }> {
   const { error } = await supabase.rpc("delete_event", { p_event_id: eventId });
   if (error) return { error: toUserMessage("delete_event", error) };
   redirect("/admin");
+}
+
+/** 一覧へ移動し、「保存しました」と表示する。値は、続けて保存しても毎回表示するための印。 */
+function redirectToSavedList(): never {
+  redirect(`/admin?saved=${Date.now()}`);
 }
 
 /** DB関数（private.save_event_settings）が受け取る形にする。 */
@@ -65,6 +70,7 @@ function toDbSettings({
   return {
     title: settings.title,
     class_name: settings.className,
+    planned_child_count: settings.plannedChildCount,
     answer_deadline: answerDeadline.toISOString(),
     meeting_minutes: settings.meetingMinutes,
     buffer_minutes: settings.bufferMinutes,

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { MAX_CHILDREN } from "./headcount";
 
 /** 入力の上限（docs/design.md 5章）。DBの制約と同じ値にする。 */
 export const MAX_SLOTS = 300;
@@ -38,15 +39,26 @@ function choiceCount(label: string) {
   );
 }
 
+const PLANNED_COUNT_MESSAGE = `対象人数は1〜${MAX_CHILDREN}人にしてください。`;
+
 const timeRange = { startTime: z.string(), endTime: z.string() };
 
 /** 面談設定の入力内容の形式。日時の正しさは validate-settings.ts で調べる。 */
 export const eventSettingsSchema = z.object({
   title: text("面談名", MAX_TITLE_LENGTH),
   className: text("クラス名", MAX_CLASS_NAME_LENGTH),
+  plannedChildCount: wholeNumber("対象人数").pipe(
+    z
+      .number()
+      .min(1, PLANNED_COUNT_MESSAGE)
+      .max(MAX_CHILDREN, PLANNED_COUNT_MESSAGE),
+  ),
   answerDeadline: z
     .string("回答締切を入力してください。")
-    .regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/, "回答締切を入力してください。"),
+    .regex(
+      /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/,
+      "回答締切の日付と時刻を入力してください。",
+    ),
   meetingMinutes: wholeNumber("面談時間"),
   bufferMinutes: wholeNumber("準備時間"),
   maxChoices: choiceCount("最大回答数"),
@@ -59,7 +71,7 @@ export const eventSettingsSchema = z.object({
         breaks: z.array(z.object(timeRange)).max(MAX_BREAKS_PER_DAY),
       }),
     )
-    .min(1, "面談の実施日を追加してください。")
+    .min(1, "面談期間を入力し、実施日を反映してください。")
     .max(MAX_DAYS, `実施日は${MAX_DAYS}日以内にしてください。`),
 });
 

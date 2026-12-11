@@ -2,6 +2,7 @@ import { describe, expect, test } from "vitest";
 import { fromJst } from "../datetime/jst";
 import { generateSlots } from "./generate";
 import {
+  findBreaksOutsideDay,
   findSlotSettingsErrors,
   type MeetingDay,
   type SlotSettings,
@@ -150,19 +151,21 @@ describe("設定の検査（E02）", () => {
   });
 
   test.each([
-    ["17:00-14:00", "end-not-after-start"],
-    ["14:00-14:00", "end-not-after-start"],
-    ["14:03-17:00", "invalid-time"],
-    ["14:00-25:00", "invalid-time"],
-  ])("時間帯 %s は誤り（%s）", (hours, code) => {
+    ["17:00-14:00", "end-not-after-start", "endTime"],
+    ["14:00-14:00", "end-not-after-start", "endTime"],
+    ["14:03-17:00", "invalid-time", "startTime"],
+    ["14:00-25:00", "invalid-time", "endTime"],
+    ["-17:00", "missing-time", "startTime"],
+    ["14:00-", "missing-time", "endTime"],
+  ])("時間帯 %s は誤り（%s）", (hours, code, field) => {
     expect(findSlotSettingsErrors(settings([day(hours)]))).toEqual([
-      { code, dayIndex: 0 },
+      { code, field, dayIndex: 0 },
     ]);
     expect(
       findSlotSettingsErrors(
         settings([day("10:00-11:00", ["10:00-10:30", hours])]),
       ),
-    ).toEqual([{ code, dayIndex: 0, breakIndex: 1 }]);
+    ).toEqual([{ code, field, dayIndex: 0, breakIndex: 1 }]);
   });
 
   test("存在しない日付と、日付の重複を見つける", () => {
@@ -183,6 +186,32 @@ describe("設定の検査（E02）", () => {
   test("誤りのある設定からは、枠を作らない", () => {
     expect(() => generateSlots(settings([day("14:00-17:00")], 0))).toThrow(
       RangeError,
+    );
+  });
+});
+
+describe("開始〜終了の外にかかる除外時間", () => {
+  test("内側・境界ちょうどは含めず、一部でも外にかかるものを返す", () => {
+    expect(
+      findBreaksOutsideDay(
+        day("14:00-17:00", [
+          "14:00-14:30", // 開始と同じ
+          "16:30-17:00", // 終了と同じ
+          "13:30-14:30", // 開始の前にかかる
+          "16:30-17:30", // 終了の後にかかる
+          "12:00-13:00", // すべて外
+          "13:00-18:00", // 時間帯を覆う
+        ]),
+      ),
+    ).toEqual([2, 3, 4, 5]);
+  });
+
+  test("時刻に誤りや未入力があるものは含めない", () => {
+    expect(
+      findBreaksOutsideDay(day("14:00-17:00", ["-", "12:00-", "13:00-12:00"])),
+    ).toEqual([]);
+    expect(findBreaksOutsideDay(day("17:00-14:00", ["12:00-13:00"]))).toEqual(
+      [],
     );
   });
 });

@@ -1,19 +1,15 @@
 "use client";
 
 import { unstable_rethrow } from "next/navigation";
-import {
-  useId,
-  useLayoutEffect,
-  useRef,
-  useState,
-  useTransition,
-  type ReactNode,
-} from "react";
+import { useRef, useState, useTransition, type ReactNode } from "react";
 import { Button, type ButtonVariant } from "./button";
+import { DialogFrame } from "./dialog-frame";
 import { useHydrated } from "./use-hydrated";
 
 type ConfirmDialogProps = {
   triggerLabel: string;
+  /** 指定すると、ボタンを絵だけで表示する（triggerLabel は読み上げに使う）。 */
+  triggerIcon?: ReactNode;
   title: string;
   children: ReactNode;
   confirmLabel: string;
@@ -33,6 +29,7 @@ const UNEXPECTED_ERROR_MESSAGE =
 /** 取り消せない操作などの前に、内容を確認してもらうためのボタンとダイアログ。 */
 export function ConfirmDialog({
   triggerLabel,
+  triggerIcon,
   title,
   children,
   confirmLabel,
@@ -42,16 +39,9 @@ export function ConfirmDialog({
 }: ConfirmDialogProps) {
   const hydrated = useHydrated();
   const dialogRef = useRef<HTMLDialogElement>(null);
-  const titleId = useId();
   const [pending, startTransition] = useTransition();
 
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-
-  // Next.jsは移動前の画面を保持するため、戻ったときに開いたままにならないよう閉じる。
-  useLayoutEffect(() => {
-    const dialog = dialogRef.current;
-    return () => dialog?.close();
-  }, []);
 
   function openDialog() {
     setErrorMessage(null);
@@ -79,47 +69,51 @@ export function ConfirmDialog({
   return (
     <>
       {/* JavaScriptの準備が終わるまでは、押しても反応しないため無効にする。 */}
-      <Button variant={variant} disabled={!hydrated} onClick={openDialog}>
-        {triggerLabel}
-      </Button>
-      <dialog
-        ref={dialogRef}
-        aria-labelledby={titleId}
-        // 実行中は Esc キーなどで閉じないようにする。
-        // onCancel は closedby に対応していないブラウザのための予備。
-        closedby={pending ? "none" : "closerequest"}
-        onCancel={(event) => {
-          if (pending) event.preventDefault();
-        }}
-        className="m-auto w-[calc(100%-2rem)] max-w-md rounded-xl bg-surface p-6 text-foreground backdrop:bg-foreground/50"
+      <Button
+        variant={triggerIcon ? "icon" : variant}
+        aria-label={triggerIcon ? triggerLabel : undefined}
+        disabled={!hydrated}
+        onClick={openDialog}
       >
-        <h2 id={titleId} className="text-lg font-bold">
-          {title}
-        </h2>
-        <div className="mt-3">{children}</div>
-        {errorMessage && (
-          <p role="alert" className="mt-4 font-bold text-danger">
-            <span aria-hidden="true">⚠ </span>
-            {errorMessage}
-          </p>
-        )}
-        <div className="mt-6 flex flex-wrap justify-end gap-3">
-          <Button
-            variant="secondary"
-            disabled={pending}
-            onClick={() => dialogRef.current?.close()}
-          >
-            キャンセル
-          </Button>
-          <Button variant={variant} disabled={pending} onClick={handleConfirm}>
-            {pending
-              ? pendingLabel
-              : errorMessage
-                ? "もう一度試す"
-                : confirmLabel}
-          </Button>
-        </div>
-      </dialog>
+        {triggerIcon ?? triggerLabel}
+      </Button>
+      <DialogFrame
+        dialogRef={dialogRef}
+        title={title}
+        isBusy={pending}
+        actions={
+          <div className="flex flex-col gap-4">
+            {errorMessage && (
+              <p role="alert" className="font-bold text-danger">
+                <span aria-hidden="true">⚠ </span>
+                {errorMessage}
+              </p>
+            )}
+            <div className="flex flex-wrap justify-end gap-3">
+              <Button
+                variant="secondary"
+                disabled={pending}
+                onClick={() => dialogRef.current?.close()}
+              >
+                キャンセル
+              </Button>
+              <Button
+                variant={variant}
+                disabled={pending}
+                onClick={handleConfirm}
+              >
+                {pending
+                  ? pendingLabel
+                  : errorMessage
+                    ? "もう一度試す"
+                    : confirmLabel}
+              </Button>
+            </div>
+          </div>
+        }
+      >
+        {children}
+      </DialogFrame>
     </>
   );
 }

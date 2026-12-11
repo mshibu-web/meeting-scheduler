@@ -24,14 +24,22 @@ export type SlotSettingsErrorCode =
   | "invalid-buffer-minutes"
   | "invalid-date"
   | "duplicate-date"
+  | "missing-time"
   | "invalid-time"
   | "end-not-after-start";
+
+type TimeRangeError = {
+  code: SlotSettingsErrorCode;
+  /** 誤りのある入力欄 */
+  field: keyof TimeRange;
+};
 
 /** dayIndex・breakIndex は、誤りのある実施日・除外時間の位置。 */
 export type SlotSettingsError = {
   code: SlotSettingsErrorCode;
   dayIndex?: number;
   breakIndex?: number;
+  field?: keyof TimeRange;
 };
 
 /** 設定の誤りをすべて返す。誤りがなければ空の配列を返す。 */
@@ -55,12 +63,13 @@ export function findSlotSettingsErrors(
       errors.push({ code: "duplicate-date", dayIndex });
     }
 
-    const dayError = findTimeRangeError(day);
-    if (dayError) errors.push({ code: dayError, dayIndex });
-
+    for (const error of findTimeRangeErrors(day)) {
+      errors.push({ ...error, dayIndex });
+    }
     day.breaks.forEach((range, breakIndex) => {
-      const breakError = findTimeRangeError(range);
-      if (breakError) errors.push({ code: breakError, dayIndex, breakIndex });
+      for (const error of findTimeRangeErrors(range)) {
+        errors.push({ ...error, dayIndex, breakIndex });
+      }
     });
   });
 
@@ -72,16 +81,53 @@ export function toMinutes(time: string): number {
   return hours * 60 + minutes;
 }
 
-function findTimeRangeError({
-  startTime,
-  endTime,
-}: TimeRange): SlotSettingsErrorCode | null {
-  if (!isSelectableTime(startTime) || !isSelectableTime(endTime)) {
-    return "invalid-time";
+/** 開始・終了とも未入力か（追加しただけで、まだ使っていない欄）。 */
+export function isBlankRange({ startTime, endTime }: TimeRange): boolean {
+  return startTime === "" && endTime === "";
+}
+
+/**
+ * 開始〜終了の外に一部でもかかる除外時間の位置。
+ * 外にかかる部分は面談枠に影響しないため誤りにはしないが、意図しない設定の可能性がある。
+ * 実施日や除外時間の時刻に誤り・未入力があるものは、ほかの表示に任せて含めない。
+ */
+export function findBreaksOutsideDay(
+  day: TimeRange & {
+    breaks: readonly TimeRange[];
+  },
+): number[] {
+  if (!isValidTimeRange(day)) return [];
+  const start = toMinutes(day.startTime);
+  const end = toMinutes(day.endTime);
+  return day.breaks.flatMap((range, index) =>
+    isValidTimeRange(range) &&
+    (toMinutes(range.startTime) < start || toMinutes(range.endTime) > end)
+      ? [index]
+      : [],
+  );
+}
+
+/** 開始・終了とも選べる時刻で、開始が終了より前か。 */
+export function isValidTimeRange(range: TimeRange): boolean {
+  return findTimeRangeErrors(range).length === 0;
+}
+
+function findTimeRangeErrors(range: TimeRange): TimeRangeError[] {
+  const errors: TimeRangeError[] = [];
+  for (const field of ["startTime", "endTime"] as const) {
+    if (range[field] === "") {
+      errors.push({ code: "missing-time", field });
+    } else if (!isSelectableTime(range[field])) {
+      errors.push({ code: "invalid-time", field });
+    }
   }
-  return toMinutes(startTime) < toMinutes(endTime)
-    ? null
-    : "end-not-after-start";
+  if (
+    errors.length === 0 &&
+    toMinutes(range.startTime) >= toMinutes(range.endTime)
+  ) {
+    errors.push({ code: "end-not-after-start", field: "endTime" });
+  }
+  return errors;
 }
 
 function isSelectableTime(time: string): boolean {

@@ -165,7 +165,7 @@ describe("期限の判定", () => {
 describe("日付の一覧", () => {
   test("土日を除ける（月・年をまたぐ場合も）", () => {
     const list = (from: string, to: string, skipWeekends: boolean) =>
-      listDates(from, to, { skipWeekends });
+      listDates(from, to, { skipWeekends, skipHolidays: false });
     expect(list("2026-12-31", "2027-01-04", false)).toEqual([
       "2026-12-31",
       "2027-01-01",
@@ -185,12 +185,17 @@ describe("日付の一覧", () => {
     ["2027-02-30", "2027-03-01"],
     ["2027-01-05", "2027-01-04"],
   ])("正しくない期間なら空になる: %s〜%s", (from, to) => {
-    expect(listDates(from, to, { skipWeekends: false })).toEqual([]);
+    expect(
+      listDates(from, to, { skipWeekends: false, skipHolidays: false }),
+    ).toEqual([]);
   });
 
   test("長すぎる期間は、100日で打ち切る", () => {
     expect(
-      listDates("2027-01-01", "9999-12-31", { skipWeekends: true }),
+      listDates("2027-01-01", "9999-12-31", {
+        skipWeekends: true,
+        skipHolidays: false,
+      }),
     ).toHaveLength(100);
   });
 });
