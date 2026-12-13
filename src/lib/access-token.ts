@@ -11,3 +11,8 @@ export function createAccessToken(): { token: string; tokenHash: string } {
 export function hashAccessToken(token: string): string {
   return createHash("sha256").update(token, "utf8").digest("hex");
 }
+
+/** createAccessToken が作る形（base64url の43文字）か。形の違う値は、DBに問い合わせずに断る。 */
+export function isAccessTokenFormat(value: unknown): value is string {
+  return typeof value === "string" && /^[A-Za-z0-9_-]{43}$/.test(value);
+}

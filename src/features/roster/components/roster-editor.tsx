@@ -80,6 +80,11 @@ export function RosterEditor({ roster, permissions }: RosterEditorProps) {
               feedback.showFeedback("add", `${count}人を登録しました`)
             }
             onDraftChange={setHasDraft}
+            slotCapacity={
+              roster.status === "preparing"
+                ? null
+                : { slotCount: roster.slotCount, activeCount: targetCount }
+            }
           />
         </section>
       )}

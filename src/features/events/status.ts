@@ -62,8 +62,11 @@ export function getNextAction(
             link: { label: "名簿を登録する", href: rosterHref },
           }
         : {
-            message: "面談の日程と人数を確認してください。",
-            link: { label: "面談設定を確認する", href: settingsHref },
+            message: "日程と名簿を確認し、回答の受付を開始してください。",
+            link: {
+              label: "回答受付を開始する",
+              href: `${settingsHref}#start-collecting`,
+            },
           };
     case "collecting":
       return {

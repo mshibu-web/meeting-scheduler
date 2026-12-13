@@ -26,6 +26,11 @@ const MESSAGES = new Map([
     "too_many_children",
     "園児は1つの案件に100人まで登録できます。人数を確認してください。",
   ],
+  ["deadline_passed", "回答締切を過ぎています。回答締切を変更してください。"],
+  [
+    "not_enough_slots",
+    "面談枠が足りないため、回答の受付を開始できません。実施日や時間帯を追加してください。",
+  ],
   [
     "deadline_not_before_first_slot",
     "回答締切は、最初の面談枠より前にしてください。",

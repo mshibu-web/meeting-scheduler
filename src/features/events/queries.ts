@@ -60,6 +60,11 @@ export type EventDetail = {
   id: string;
   status: EventStatus;
   childCount: number;
+  /** 保存済みの面談枠の数 */
+  slotCount: number;
+  /** 保存済みの回答締切（受付開始の判定に使う） */
+  answerDeadline: Date;
+  requiredChoices: number;
   settings: EventSettingsInput;
 };
 
@@ -74,7 +79,7 @@ export async function getEvent(id: string, now: Date): Promise<EventDetail> {
     .select(
       `id, title, class_name, status, answer_deadline, ended_at, auto_end_at,
        planned_child_count, meeting_minutes, buffer_minutes, max_choices,
-       required_choices, children(is_excluded),
+       required_choices, children(is_excluded), slots(count),
        event_days(date, start_time, end_time, event_breaks(start_time, end_time))`,
     )
     .eq("id", id)
@@ -88,6 +93,9 @@ export async function getEvent(id: string, now: Date): Promise<EventDetail> {
     id: event.id,
     status: toCurrentStatus(event, now),
     childCount: event.children.filter((child) => !child.is_excluded).length,
+    slotCount: event.slots[0]?.count ?? 0,
+    answerDeadline: new Date(event.answer_deadline),
+    requiredChoices: event.required_choices,
     settings: {
       title: event.title,
       className: event.class_name,

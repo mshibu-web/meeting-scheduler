@@ -1,6 +1,6 @@
 import { countSlots, type TimelineItem } from "@/domain/slots/timeline";
 import { getNeededSlotCount } from "../headcount";
-import { SlotShortageWarning } from "./slot-shortage-warning";
+import { SlotShortageNotice } from "./slot-shortage-notice";
 
 type SettingsSummaryProps = {
   /** 実施日ごとの面談枠（入力の途中の日は null） */
@@ -58,9 +58,10 @@ export function SettingsSummary({
             入力の途中の日があります。その日の枠は、数に含まれていません。
           </p>
         ) : (
-          <SlotShortageWarning
+          <SlotShortageNotice
             slotCount={slotCount}
             neededCount={neededCount}
+            isStarted={false}
           />
         )}
         {neededCount > 0 && slotCount >= neededCount && (

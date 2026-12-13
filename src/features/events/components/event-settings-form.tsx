@@ -6,6 +6,7 @@ import type { FeedbackTarget } from "./feedback-target";
 
 import { unstable_rethrow } from "next/navigation";
 import {
+  useEffect,
   useRef,
   useState,
   useTransition,
@@ -32,6 +33,8 @@ type EventSettingsFormProps = {
   initialSettings: EventSettingsInput;
   childCount: number;
   onSave: (input: EventSettingsInput) => Promise<SaveFailure>;
+  /** 保存していない変更があるかどうか（回答受付の開始を止めるのに使う） */
+  onDirtyChange?: (isDirty: boolean) => void;
 };
 
 const UNEXPECTED_ERROR_MESSAGE =
@@ -42,6 +45,7 @@ export function EventSettingsForm({
   initialSettings,
   childCount,
   onSave,
+  onDirtyChange,
 }: EventSettingsFormProps) {
   const hydrated = useHydrated();
   const [settings, setSettings] = useState(initialSettings);
@@ -79,6 +83,9 @@ export function EventSettingsForm({
     periodState.isUnreflected ||
     JSON.stringify(settings) !== JSON.stringify(savedSettings);
   useUnsavedWarning(hasUnsavedChanges);
+  useEffect(() => {
+    onDirtyChange?.(hasUnsavedChanges);
+  }, [hasUnsavedChanges, onDirtyChange]);
 
   function handleSubmit(event: FormEvent) {
     event.preventDefault();

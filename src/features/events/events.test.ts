@@ -269,7 +269,7 @@ describe("案件の状態", () => {
       );
     expect(action("collecting", before).message).toContain("状況");
     expect(action("collecting", deadline).message).toContain("調整");
-    expect(action("preparing", before).link?.label).toContain("設定");
+    expect(action("preparing", before).link?.label).toBe("回答受付を開始する");
     expect(action("preparing", deadline).link?.label).toContain("締切");
   });
 

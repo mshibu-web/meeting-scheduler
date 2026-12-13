@@ -1,6 +1,6 @@
 import { WarningMessage } from "@/components/ui/warning-message";
-import { SlotShortageWarning } from "@/features/events/components/slot-shortage-warning";
-import { getNeededSlotCount } from "@/features/events/headcount";
+import { SlotShortageNotice } from "@/features/events/components/slot-shortage-notice";
+import { getSlotDemand } from "@/features/events/headcount";
 import type { Roster } from "../queries";
 import { countChildren } from "../summary";
 
@@ -8,6 +8,7 @@ import { countChildren } from "../summary";
 export function RosterSummary({ roster }: { roster: Roster }) {
   const { activeCount, excludedCount } = countChildren(roster.children);
   const planned = roster.plannedChildCount;
+  const slotDemand = getSlotDemand(roster.status, planned, activeCount);
 
   return (
     <section aria-label="人数のまとめ" className="flex flex-col gap-3">
@@ -45,11 +46,8 @@ export function RosterSummary({ roster }: { roster: Roster }) {
           </p>
         </WarningMessage>
       )}
-      {roster.status === "preparing" && (
-        <SlotShortageWarning
-          slotCount={roster.slotCount}
-          neededCount={getNeededSlotCount(planned, activeCount)}
-        />
+      {slotDemand && (
+        <SlotShortageNotice slotCount={roster.slotCount} {...slotDemand} />
       )}
     </section>
   );

@@ -1,11 +1,11 @@
 import Link from "next/link";
 import { ButtonLink } from "@/components/ui/button";
 import { formatDateTime } from "@/lib/format";
-import { getNeededSlotCount } from "../headcount";
+import { getSlotDemand } from "../headcount";
 import type { EventSummary } from "../queries";
 import { getNextAction, STATUS_LABELS, type EventStatus } from "../status";
 import { DeleteEventButton } from "./delete-event-button";
-import { SlotShortageWarning } from "./slot-shortage-warning";
+import { SlotShortageNotice } from "./slot-shortage-notice";
 
 const LINK_CLASS =
   "font-bold text-primary underline underline-offset-4 hover:text-primary-hover focus-visible:outline-3 focus-visible:outline-primary";
@@ -13,6 +13,11 @@ const LINK_CLASS =
 export function EventCard({ event, now }: { event: EventSummary; now: Date }) {
   const isPreparing = event.status === "preparing";
   const nextAction = getNextAction(event, now);
+  const slotDemand = getSlotDemand(
+    event.status,
+    event.plannedChildCount,
+    event.childCount,
+  );
 
   return (
     <article className="flex flex-col gap-4 rounded-2xl border-t-4 border-brand bg-surface p-6 shadow-sm">
@@ -63,14 +68,8 @@ export function EventCard({ event, now }: { event: EventSummary; now: Date }) {
           </li>
         </ul>
       </nav>
-      {isPreparing && (
-        <SlotShortageWarning
-          slotCount={event.slotCount}
-          neededCount={getNeededSlotCount(
-            event.plannedChildCount,
-            event.childCount,
-          )}
-        />
+      {slotDemand && (
+        <SlotShortageNotice slotCount={event.slotCount} {...slotDemand} />
       )}
       <div className="mt-auto flex flex-col items-start gap-3 rounded-lg bg-background p-4">
         <p>

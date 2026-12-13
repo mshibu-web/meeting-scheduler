@@ -1,6 +1,7 @@
 "use server";
 
 import { redirect } from "next/navigation";
+import { z } from "zod";
 import { requireAdmin } from "@/features/auth/queries";
 import { toUserMessage } from "@/lib/db-error";
 import { createSessionClient } from "@/lib/supabase/session-client";
@@ -54,6 +55,25 @@ export async function deleteEvent(eventId: string): Promise<{ error: string }> {
   const { error } = await supabase.rpc("delete_event", { p_event_id: eventId });
   if (error) return { error: toUserMessage("delete_event", error) };
   redirect("/admin");
+}
+
+/**
+ * 回答の受付を開始する。条件（締切前・枠数）と所有者・状態は、DB関数が行をロックして検査する。
+ * 開始できたら、配布と回答の状況を見る「名簿・回答」の画面へ移動する。
+ */
+export async function startCollecting(
+  eventId: string,
+): Promise<{ error: string }> {
+  await requireAdmin();
+  if (!z.uuid().safeParse(eventId).success) {
+    return { error: "案件が見つかりません。画面を更新してください。" };
+  }
+  const supabase = await createSessionClient();
+  const { error } = await supabase.rpc("start_collecting", {
+    p_event_id: eventId,
+  });
+  if (error) return { error: toUserMessage("start_collecting", error) };
+  redirect(`/admin/${eventId}/responses?started=${Date.now()}`);
 }
 
 /** 一覧へ移動し、「保存しました」と表示する。値は、続けて保存しても毎回表示するための印。 */

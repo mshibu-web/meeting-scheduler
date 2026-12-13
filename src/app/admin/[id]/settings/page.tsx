@@ -5,8 +5,9 @@ import { requireAdmin } from "@/features/auth/queries";
 import { updateEvent } from "@/features/events/actions";
 import { EventTabs } from "@/features/events/components/event-tabs";
 import { DeleteEventButton } from "@/features/events/components/delete-event-button";
-import { EventSettingsForm } from "@/features/events/components/event-settings-form";
 import { getEvent } from "@/features/events/queries";
+import { getStartBlockers } from "@/features/events/start-collecting";
+import { PreparingSettings } from "@/features/events/components/preparing-settings";
 import { STATUS_LABELS } from "@/features/events/status";
 
 export const metadata: Metadata = { title: "面談設定" };
@@ -16,7 +17,8 @@ export default async function EventSettingsPage({
 }: PageProps<"/admin/[id]/settings">) {
   await requireAdmin();
   const { id } = await params;
-  const event = await getEvent(id, new Date());
+  const now = new Date();
+  const event = await getEvent(id, now);
 
   return (
     <>
@@ -29,10 +31,14 @@ export default async function EventSettingsPage({
       {event.status === "preparing" ? (
         <>
           <ResetOnNavigation>
-            <EventSettingsForm
+            <PreparingSettings
+              eventId={event.id}
               initialSettings={event.settings}
               childCount={event.childCount}
               onSave={updateEvent.bind(null, event.id)}
+              answerDeadline={event.answerDeadline}
+              slotCount={event.slotCount}
+              blockers={getStartBlockers(event, now)}
             />
           </ResetOnNavigation>
           <div className="mt-10 border-t border-border pt-6">

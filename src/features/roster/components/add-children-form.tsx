@@ -1,11 +1,14 @@
 "use client";
 
-import { useId, useState, type FormEvent } from "react";
+import { useId, useRef, useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
+import { ConfirmDialogPanel } from "@/components/ui/confirm-dialog";
 import { FieldError } from "@/components/ui/field-error";
 import { SuccessMessage } from "@/components/ui/success-message";
 import { useAction } from "@/components/ui/use-action";
 import { useHydrated } from "@/components/ui/use-hydrated";
+import { WarningMessage } from "@/components/ui/warning-message";
+import { SLOT_SHORTAGE_REMEDY_AFTER_START } from "@/features/events/components/slot-shortage-notice";
 import { MAX_CHILDREN } from "@/features/events/headcount";
 import { addChildren } from "../actions";
 import { canRegister, MAX_NAME_LENGTH, parseNames } from "../names";
@@ -19,6 +22,11 @@ type AddChildrenFormProps = {
   onAdded: (count: number) => void;
   /** 登録していない名前があるかどうか（画面を離れる前の確認に使う） */
   onDraftChange: (hasDraft: boolean) => void;
+  /**
+   * 受付開始後の、面談枠の数と対象外を除いた園児の数（準備中は null）。
+   * 追加で枠が足りなくなる場合は、登録の前に確かめる（面談設定を変えられないため）。
+   */
+  slotCapacity: { slotCount: number; activeCount: number } | null;
 };
 
 /** 園児の名前を、1行に1人ずつ登録する（1人でも、まとめてでもよい）。 */
@@ -28,6 +36,7 @@ export function AddChildrenForm({
   message,
   onAdded,
   onDraftChange,
+  slotCapacity,
 }: AddChildrenFormProps) {
   const id = useId();
   const hydrated = useHydrated();
@@ -35,6 +44,15 @@ export function AddChildrenForm({
   const { pending, error, run } = useAction();
   const parsed = parseNames(text, existingNames);
   const count = parsed.names.length;
+  const confirmRef = useRef<HTMLDialogElement>(null);
+  const shortageAfterAdd = slotCapacity
+    ? slotCapacity.activeCount + count - slotCapacity.slotCount
+    : 0;
+  const register = () => addChildren(eventId, text);
+  const onRegistered = () => {
+    changeText("");
+    onAdded(count);
+  };
 
   function changeText(value: string) {
     setText(value);
@@ -44,13 +62,11 @@ export function AddChildrenForm({
   function handleSubmit(event: FormEvent) {
     event.preventDefault();
     if (!canRegister(parsed)) return;
-    run(
-      () => addChildren(eventId, text),
-      () => {
-        changeText("");
-        onAdded(count);
-      },
-    );
+    if (shortageAfterAdd > 0) {
+      confirmRef.current?.showModal();
+      return;
+    }
+    run(register, onRegistered);
   }
 
   return (
@@ -108,6 +124,28 @@ export function AddChildrenForm({
         </Button>
         {message && <SuccessMessage className="px-2">{message}</SuccessMessage>}
       </div>
+      {slotCapacity && (
+        <ConfirmDialogPanel
+          dialogRef={confirmRef}
+          title="面談枠が足りなくなります"
+          confirmLabel={`${count}人を登録する`}
+          pendingLabel="登録中…"
+          onConfirm={register}
+          onSuccess={onRegistered}
+        >
+          <WarningMessage>
+            <p>
+              登録すると、対象{slotCapacity.activeCount + count}人に対して
+              {slotCapacity.slotCount}枠となり、{shortageAfterAdd}
+              枠足りなくなります。
+            </p>
+          </WarningMessage>
+          <p>
+            回答の受付を開始した後は、面談枠を追加できません。
+            {SLOT_SHORTAGE_REMEDY_AFTER_START}
+          </p>
+        </ConfirmDialogPanel>
+      )}
     </form>
   );
 }

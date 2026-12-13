@@ -19,3 +19,25 @@ export function parsePlannedChildCount(value: string): number | null {
     ? count
     : null;
 }
+
+/**
+ * 面談枠の不足を知らせるために必要な枠の数（知らせる必要がない状態なら null）。
+ * - 準備中：予定人数と登録済みの園児数の多い方（設定を直せるため、配布の前に気づけるようにする）
+ * - 回答受付中・日程調整中：登録済みの園児数（受付開始後も園児を追加できるため、D3）
+ */
+export function getSlotDemand(
+  status: string,
+  plannedChildCount: number | null,
+  childCount: number,
+): { neededCount: number; isStarted: boolean } | null {
+  if (status === "preparing") {
+    return {
+      neededCount: getNeededSlotCount(plannedChildCount, childCount),
+      isStarted: false,
+    };
+  }
+  if (status === "collecting" || status === "adjusting") {
+    return { neededCount: childCount, isStarted: true };
+  }
+  return null;
+}
