@@ -249,6 +249,7 @@ export type Database = {
           confirmed_at: string | null;
           created_at: string;
           ended_at: string | null;
+          guide_template: string | null;
           id: string;
           lottery_seed: string | null;
           max_choices: number;
@@ -270,6 +271,7 @@ export type Database = {
           confirmed_at?: string | null;
           created_at?: string;
           ended_at?: string | null;
+          guide_template?: string | null;
           id?: string;
           lottery_seed?: string | null;
           max_choices: number;
@@ -290,6 +292,7 @@ export type Database = {
           confirmed_at?: string | null;
           created_at?: string;
           ended_at?: string | null;
+          guide_template?: string | null;
           id?: string;
           lottery_seed?: string | null;
           max_choices?: number;
@@ -458,6 +461,10 @@ export type Database = {
       };
       set_child_excluded: {
         Args: { p_child_id: string; p_is_excluded: boolean };
+        Returns: undefined;
+      };
+      set_guide_template: {
+        Args: { p_event_id: string; p_template?: string };
         Returns: undefined;
       };
       set_link_distributed: {

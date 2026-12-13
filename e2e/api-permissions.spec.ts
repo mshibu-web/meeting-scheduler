@@ -156,6 +156,12 @@ test("別の施設の管理者は、案件を見ることも変えることも�
       p_names: ["テスト園児01"],
     });
     expect(added.error?.code).toBeUndefined();
+    const { data: children } = await a
+      .from("children")
+      .select("id")
+      .eq("event_id", eventId);
+    const childId = children?.[0]?.id ?? "";
+    const link = { child_id: childId, token_hash: "0".repeat(64) };
 
     await test.step("自分の案件は見える", async () => {
       expect(await countEvents(a)).toBe(1);
@@ -191,10 +197,51 @@ test("別の施設の管理者は、案件を見ることも変えることも�
         b.rpc("add_children", { p_event_id: eventId, p_names: ["x"] }),
         b.rpc("start_collecting", { p_event_id: eventId }),
         b.rpc("delete_event", { p_event_id: eventId }),
+        b.rpc("issue_access_links", { p_event_id: eventId, p_links: [link] }),
+        b.rpc("set_guide_template", {
+          p_event_id: eventId,
+          p_template: "{URL}",
+        }),
+        b.rpc("set_link_distributed", {
+          p_child_id: childId,
+          p_is_distributed: true,
+        }),
       ];
       for (const { error } of await Promise.all(attempts)) {
         expect(error?.message).toBe("not_found");
       }
+    });
+
+    await test.step("個別URLは、自分の案件の対象の園児にだけ発行できる", async () => {
+      // 別の管理者の案件（自分の園児を含めても発行できない）
+      const other = await b.rpc("create_event", {
+        p_settings: { ...SETTINGS, title: `${title} B` },
+      });
+      expect(other.error?.code).toBeUndefined();
+      try {
+        const intoOther = await b.rpc("issue_access_links", {
+          p_event_id: other.data ?? "",
+          p_links: [link],
+        });
+        expect(intoOther.error?.message).toBe("invalid_links");
+      } finally {
+        await b.rpc("delete_event", { p_event_id: other.data ?? "" });
+      }
+
+      // 対象外の園児には発行できない。
+      await a.rpc("set_child_excluded", {
+        p_child_id: childId,
+        p_is_excluded: true,
+      });
+      const excluded = await a.rpc("issue_access_links", {
+        p_event_id: eventId,
+        p_links: [link],
+      });
+      expect(excluded.error?.message).toBe("invalid_links");
+      await a.rpc("set_child_excluded", {
+        p_child_id: childId,
+        p_is_excluded: false,
+      });
     });
 
     await test.step("自分の案件でも、テーブルには直接書き込めない", async () => {
@@ -204,6 +251,10 @@ test("別の施設の管理者は、案件を見ることも変えることも�
         a.from("children").insert({ event_id: eventId, name: "x" }),
         a.from("children").delete().eq("event_id", eventId),
         a.from("children").update({ name: "x" }).eq("event_id", eventId),
+        a
+          .from("access_links")
+          .update({ revoked_at: null })
+          .eq("event_id", eventId),
       ];
       for (const { error } of await Promise.all(attempts)) {
         expect(error?.code).toBe("42501");

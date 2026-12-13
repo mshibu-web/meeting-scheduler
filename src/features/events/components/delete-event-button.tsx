@@ -2,6 +2,7 @@
 
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { TrashIcon } from "@/components/ui/trash-icon";
+import { WarningMessage } from "@/components/ui/warning-message";
 import { deleteEvent } from "../actions";
 
 type DeleteEventButtonProps = {
@@ -23,13 +24,13 @@ export function DeleteEventButton({
       title="この案件を削除しますか？"
       confirmLabel="削除する"
       pendingLabel="削除中…"
-      variant="danger"
+      tone="danger"
       onConfirm={() => deleteEvent(eventId)}
     >
       <p className="font-bold wrap-anywhere">「{title}」</p>
-      <p className="mt-2">
-        設定と名簿がすべて削除されます。元に戻すことはできません。
-      </p>
+      <WarningMessage>
+        <p>設定と名簿がすべて削除されます。元に戻すことはできません。</p>
+      </WarningMessage>
     </ConfirmDialog>
   );
 }

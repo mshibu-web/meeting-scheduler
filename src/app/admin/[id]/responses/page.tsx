@@ -35,11 +35,7 @@ export default async function ResponsesPage({
           </p>
         )}
         <ResetOnNavigation>
-          <RosterEditor
-            eventId={roster.eventId}
-            roster={roster.children}
-            permissions={permissions}
-          />
+          <RosterEditor roster={roster} permissions={permissions} />
         </ResetOnNavigation>
       </div>
     </>

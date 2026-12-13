@@ -1,15 +1,19 @@
 import { useEffect } from "react";
 
-const MESSAGE =
+const DEFAULT_MESSAGE =
   "保存していない変更があります。移動すると、変更は失われます。移動しますか？";
 
 /**
  * 保存していない変更があるまま、別の画面へ移動しようとしたら確認する。
+ * 1つの画面で使うのは1か所だけにする（複数あると、確認が続けて出るため）。
  * - 管理画面の中のリンク：確認の画面を出す
  * - タブを閉じる・再読み込み・ログアウトなど：ブラウザが確認の画面を出す
  * ブラウザの「戻る」では確認しない（Next.jsが入力内容を保ち、「進む」で戻れるため）。
  */
-export function useUnsavedWarning(hasUnsavedChanges: boolean) {
+export function useUnsavedWarning(
+  hasUnsavedChanges: boolean,
+  message: string = DEFAULT_MESSAGE,
+) {
   useEffect(() => {
     if (!hasUnsavedChanges) return;
 
@@ -22,7 +26,7 @@ export function useUnsavedWarning(hasUnsavedChanges: boolean) {
         event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey;
       const link =
         event.target instanceof Element && event.target.closest("a[href]");
-      if (!link || opensNewTab || window.confirm(MESSAGE)) return;
+      if (!link || opensNewTab || window.confirm(message)) return;
       event.preventDefault();
       event.stopPropagation();
     }
@@ -34,5 +38,5 @@ export function useUnsavedWarning(hasUnsavedChanges: boolean) {
       window.removeEventListener("beforeunload", handleBeforeUnload);
       document.removeEventListener("click", handleClick, { capture: true });
     };
-  }, [hasUnsavedChanges]);
+  }, [hasUnsavedChanges, message]);
 }

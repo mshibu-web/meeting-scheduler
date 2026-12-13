@@ -6,7 +6,6 @@ import { FieldError } from "@/components/ui/field-error";
 import { SuccessMessage } from "@/components/ui/success-message";
 import { useAction } from "@/components/ui/use-action";
 import { useHydrated } from "@/components/ui/use-hydrated";
-import { useUnsavedWarning } from "@/components/ui/use-unsaved-warning";
 import { MAX_CHILDREN } from "@/features/events/headcount";
 import { addChildren } from "../actions";
 import { canRegister, MAX_NAME_LENGTH, parseNames } from "../names";
@@ -18,6 +17,8 @@ type AddChildrenFormProps = {
   /** 登録できたときに表示するメッセージ */
   message: string | null;
   onAdded: (count: number) => void;
+  /** 登録していない名前があるかどうか（画面を離れる前の確認に使う） */
+  onDraftChange: (hasDraft: boolean) => void;
 };
 
 /** 園児の名前を、1行に1人ずつ登録する（1人でも、まとめてでもよい）。 */
@@ -26,6 +27,7 @@ export function AddChildrenForm({
   existingNames,
   message,
   onAdded,
+  onDraftChange,
 }: AddChildrenFormProps) {
   const id = useId();
   const hydrated = useHydrated();
@@ -33,7 +35,11 @@ export function AddChildrenForm({
   const { pending, error, run } = useAction();
   const parsed = parseNames(text, existingNames);
   const count = parsed.names.length;
-  useUnsavedWarning(count > 0);
+
+  function changeText(value: string) {
+    setText(value);
+    onDraftChange(parseNames(value, []).names.length > 0);
+  }
 
   function handleSubmit(event: FormEvent) {
     event.preventDefault();
@@ -41,7 +47,7 @@ export function AddChildrenForm({
     run(
       () => addChildren(eventId, text),
       () => {
-        setText("");
+        changeText("");
         onAdded(count);
       },
     );
@@ -60,7 +66,7 @@ export function AddChildrenForm({
           id={id}
           rows={6}
           value={text}
-          onChange={(event) => setText(event.target.value)}
+          onChange={(event) => changeText(event.target.value)}
           aria-describedby={`${id}-hint ${id}-check`}
           aria-invalid={count > 0 && !canRegister(parsed) ? true : undefined}
           className="rounded-lg border border-border bg-surface p-3 focus-visible:outline-3 focus-visible:outline-primary aria-invalid:border-2 aria-invalid:border-danger"

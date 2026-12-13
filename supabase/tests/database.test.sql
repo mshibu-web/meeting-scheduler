@@ -141,7 +141,7 @@ from (
       'authenticated',
       'add_children confirm_schedule create_event delete_child delete_event end_event'
       || ' extend_answer_deadline issue_access_links rename_child rename_event'
-      || ' save_auto_schedule save_manual_assignments set_child_excluded'
+      || ' save_auto_schedule save_manual_assignments set_child_excluded set_guide_template'
       || ' set_link_distributed start_adjusting start_collecting update_event_settings'
     ),
     ('service_role', 'get_survey submit_response')
@@ -303,6 +303,30 @@ begin
      from public.children c where c.event_id = v_event)));
   perform pg_temp.expect('準備中のURL', pg_temp.run_as('service_role', null,
     format('select public.get_survey(%L)', pg_temp.hash_of('テスト園児01'))), null);
+  -- 案内文の編集。差し込み項目の文だけを保存し、{URL} は必須。
+  perform pg_temp.run_as('authenticated', a, format('select public.set_guide_template(%L, %L)',
+    v_event, '{園児名}さん{園児名}へ' || chr(10) || '{面談名} {回答期限}' || chr(10) || '{URL}'));
+  perform pg_temp.expect('案内文を保存できる', (select guide_template from public.events where id = v_event),
+    '{園児名}さん{園児名}へ' || chr(10) || '{面談名} {回答期限}' || chr(10) || '{URL}');
+  perform pg_temp.expect('案内文：{URL} がない', pg_temp.error_as('authenticated', a,
+    format('select public.set_guide_template(%L, %L)', v_event, '{園児名}さんへ')), 'invalid_guide_template');
+  perform pg_temp.expect('案内文：使えない差し込み項目', pg_temp.error_as('authenticated', a,
+    format('select public.set_guide_template(%L, %L)', v_event, '{名前} {URL}')), 'invalid_guide_template');
+  perform pg_temp.expect('案内文：1000文字まで', pg_temp.error_as('authenticated', a,
+    format('select public.set_guide_template(%L, %L)', v_event, repeat('あ', 995) || '{URL}')), 'ok');
+  perform pg_temp.expect('案内文：1001文字は保存できない', pg_temp.error_as('authenticated', a,
+    format('select public.set_guide_template(%L, %L)', v_event, repeat('あ', 996) || '{URL}')), 'invalid_guide_template');
+  perform pg_temp.expect('案内文：他の管理者は保存できない', pg_temp.error_as('authenticated', b,
+    format('select public.set_guide_template(%L, %L)', v_event, '{URL}')), 'not_found');
+  perform pg_temp.expect('案内文：テーブルには直接書き込めない', pg_temp.error_as('authenticated', a,
+    format('update public.events set guide_template = %L where id = %L', '{URL}', v_event)), 'permission_denied');
+  perform pg_temp.run_as('authenticated', a, format('select public.set_guide_template(%L)', v_event));
+  perform pg_temp.expect('案内文：初期の案内文に戻せる',
+    (select (guide_template is null)::text from public.events where id = v_event), 'true');
+
+  perform pg_temp.expect('準備中のURLでは回答を受け付けない', pg_temp.error_as('service_role', null,
+    format('select public.submit_response(%L, %L)', pg_temp.hash_of('テスト園児01'), format('{%s}', v_s[1]))),
+    'link_unavailable');
 
   -- 他人の案件・園児は、読めず、どの関数でも操作できない。
   perform pg_temp.expect('他人からは見えない', pg_temp.run_as('authenticated', b, format(

@@ -3,6 +3,7 @@
 import { useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { DialogFrame } from "@/components/ui/dialog-frame";
+import { WarningMessage } from "@/components/ui/warning-message";
 import { useHydrated } from "@/components/ui/use-hydrated";
 import { fromJst, isValidDate } from "@/domain/datetime/jst";
 import { formatDate } from "@/lib/format";
@@ -49,52 +50,50 @@ export function ReflectPeriodDialog({ state }: ReflectPeriodDialogProps) {
             : "実施日を取り除きますか？"
         }
         actions={
-          // PC・スマホとも、同じ幅で縦に並べ、主な操作を一番上にする。
-          <div className="flex flex-col gap-3">
-            {needsScopeChoice ? (
-              <>
-                <Button onClick={() => reflect(true)}>
-                  すべての実施日に適用
-                </Button>
-                <Button variant="secondary" onClick={() => reflect(false)}>
-                  新しく追加する日にのみ適用
-                </Button>
-              </>
-            ) : (
+          needsScopeChoice ? (
+            // 選択肢が多く1行に収まらないため、同じ幅で縦に並べ、主な操作を一番上にする。
+            <div className="flex flex-col gap-3">
+              <Button onClick={() => reflect(true)}>
+                すべての実施日に適用
+              </Button>
+              <Button variant="secondary" onClick={() => reflect(false)}>
+                新しく追加する日にのみ適用
+              </Button>
+              <Button variant="secondary" onClick={close}>
+                キャンセル
+              </Button>
+            </div>
+          ) : (
+            <div className="flex flex-wrap justify-end gap-3">
+              <Button variant="secondary" onClick={close}>
+                キャンセル
+              </Button>
               <Button onClick={() => reflect(false)}>取り除いて反映する</Button>
-            )}
-            <Button variant="secondary" onClick={close}>
-              キャンセル
-            </Button>
-          </div>
+            </div>
+          )
         }
       >
-        <div className="flex flex-col gap-4">
-          {needsScopeChoice && (
-            <div className="flex flex-col gap-2">
-              <p>
-                {`「すべての実施日に適用」を選ぶと、既存の${daysToRetime.length}日の開始・終了時刻が${state.period.startTime}〜${state.period.endTime}に変わります。除外時間はそのまま残ります。`}
-              </p>
-              {daysWithBreaksOutside.length > 0 && (
-                <div className="rounded-lg border-l-4 border-accent bg-background p-3">
-                  <p className="font-bold">
-                    <span aria-hidden="true">⚠ </span>
-                    次の日は、除外時間が新しい時間帯の外にかかります。除外時間は削除しません。
-                  </p>
-                  <DayList days={daysWithBreaksOutside} />
-                </div>
-              )}
-            </div>
-          )}
-          {removedDays.length > 0 && (
-            <div>
-              <p>
-                {`次の${removedDays.length}日は、新しい面談期間に含まれないため取り除きます。設定した時刻と除外時間も失われます。`}
-              </p>
-              <DayList days={removedDays} />
-            </div>
-          )}
-        </div>
+        {needsScopeChoice && (
+          <p>
+            {`「すべての実施日に適用」を選ぶと、既存の${daysToRetime.length}日の開始・終了時刻が${state.period.startTime}〜${state.period.endTime}に変わります。除外時間はそのまま残ります。`}
+          </p>
+        )}
+        {needsScopeChoice && daysWithBreaksOutside.length > 0 && (
+          <WarningMessage>
+            <p>
+              次の日は、除外時間が新しい時間帯の外にかかります。除外時間は削除しません。
+            </p>
+            <DayList days={daysWithBreaksOutside} />
+          </WarningMessage>
+        )}
+        {removedDays.length > 0 && (
+          <WarningMessage>
+            <p>
+              {`次の${removedDays.length}日は、新しい面談期間に含まれないため取り除きます。設定した時刻と除外時間も失われます。`}
+            </p>
+            <DayList days={removedDays} />
+          </WarningMessage>
+        )}
       </DialogFrame>
     </>
   );
@@ -102,7 +101,7 @@ export function ReflectPeriodDialog({ state }: ReflectPeriodDialogProps) {
 
 function DayList({ days }: { days: Day[] }) {
   return (
-    <ul className="mt-2 max-h-40 list-disc overflow-y-auto pl-6 font-bold">
+    <ul className="mt-1 max-h-40 list-disc overflow-y-auto pl-6 font-bold">
       {days.map(({ date }, index) => (
         <li key={index}>
           {isValidDate(date) ? formatDate(fromJst(date)) : "日付が未入力"}

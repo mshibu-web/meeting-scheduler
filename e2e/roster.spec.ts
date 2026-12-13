@@ -2,6 +2,7 @@ import type { Page } from "@playwright/test";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "../src/types/database.types";
 import { expect, test } from "./support/admin-test";
+import { chooseRowAction, getRow, getRows } from "./support/roster-table";
 import { createEvent, getCard } from "./support/event-settings";
 
 // 名簿（F05、T06）。画面の確認はPCで行い、スマートフォンでは、はみ出しだけを確認する。
@@ -19,18 +20,9 @@ async function addChildren(
 }
 
 const getTextarea = (page: Page) => page.getByLabel("園児名（1行に1人）");
-const getList = (page: Page) =>
-  page
-    .getByRole("region", { name: /^名簿/ })
-    .getByRole("listitem")
-    .filter({
-      has: page.getByRole("list", { name: "状態" }),
-    });
 /** 画面に表示した成功のメッセージ（読み上げ用の見えない文は除く）。 */
 const getSuccess = (page: Page, text: string) =>
   page.locator("p:not([role=status])").filter({ hasText: text });
-const getRow = (page: Page, name: string) =>
-  getList(page).filter({ hasText: name });
 
 test.describe("名簿", () => {
   test.beforeEach(({ isMobile }) => {
@@ -134,9 +126,9 @@ test.describe("名簿", () => {
     await page.goto(`/admin/${id}/responses`);
     await getTextarea(page).fill(names.join("\n"));
     await page.getByRole("button", { name: "5人を登録" }).click();
-    await expect(getList(page)).toHaveCount(5);
+    await expect(getRows(page)).toHaveCount(5);
     const expectOrder = (expected: string[]) =>
-      expect(getList(page).getByTestId("child-name")).toHaveText(expected);
+      expect(getRows(page).getByTestId("child-name")).toHaveText(expected);
     await expectOrder(names);
 
     // 追加した園児は最後に並ぶ。
@@ -145,14 +137,10 @@ test.describe("名簿", () => {
     await expectOrder([...names, "青木 六郎"]);
 
     // 名前を修正しても、対象外にしても、位置は変わらない。
-    await page
-      .getByRole("button", { name: "「相田 二郎」の名前を修正" })
-      .click();
+    await chooseRowAction(page, "「相田 二郎」の名前を修正");
     await page.getByLabel("「相田 二郎」の新しい名前").fill("相田 次郎");
-    await page.getByRole("button", { name: "保存" }).click();
-    await getRow(page, "山本 三郎")
-      .getByRole("button", { name: "対象外にする" })
-      .click();
+    await page.getByRole("button", { name: "保存", exact: true }).click();
+    await chooseRowAction(page, "「山本 三郎」を対象外にする");
     await page
       .getByRole("dialog")
       .getByRole("button", { name: "対象外にする" })
@@ -160,7 +148,7 @@ test.describe("名簿", () => {
     await expect(getRow(page, "山本 三郎")).toContainText("対象外にしました");
 
     // 削除しても、残りの順は変わらない。
-    await page.getByRole("button", { name: "「伊藤 四郎」を削除" }).click();
+    await chooseRowAction(page, "「伊藤 四郎」を削除");
     await page
       .getByRole("dialog")
       .getByRole("button", { name: "削除する" })
@@ -239,13 +227,11 @@ test.describe("名簿", () => {
     await addChildren(admin.client, id, ["山田 花子"]);
     await page.goto(`/admin/${id}/responses`);
 
-    await page
-      .getByRole("button", { name: "「山田 花子」の名前を修正" })
-      .click();
+    await chooseRowAction(page, "「山田 花子」の名前を修正");
     const input = page.getByLabel("「山田 花子」の新しい名前");
     await expect(input).toBeFocused();
     await input.fill("　");
-    await page.getByRole("button", { name: "保存" }).click();
+    await page.getByRole("button", { name: "保存", exact: true }).click();
     await expect(input).toHaveAttribute("aria-invalid", "true");
     await expect(
       page.getByRole("alert").filter({ hasText: "1〜50文字" }),
@@ -254,11 +240,9 @@ test.describe("名簿", () => {
     await input.press("Escape");
     await expect(input).toHaveCount(0);
 
-    await page
-      .getByRole("button", { name: "「山田 花子」の名前を修正" })
-      .click();
+    await chooseRowAction(page, "「山田 花子」の名前を修正");
     await page.getByLabel("「山田 花子」の新しい名前").fill("山田 華子");
-    await page.getByRole("button", { name: "保存" }).click();
+    await page.getByRole("button", { name: "保存", exact: true }).click();
     await expect(getRow(page, "山田 華子")).toContainText("名前を修正しました");
   });
 
@@ -271,9 +255,7 @@ test.describe("名簿", () => {
     await addChildren(admin.client, id, ["山田 花子", "佐藤 太郎"]);
     await page.goto(`/admin/${id}/responses`);
 
-    await getRow(page, "山田 花子")
-      .getByRole("button", { name: "対象外にする" })
-      .click();
+    await chooseRowAction(page, "「山田 花子」を対象外にする");
     const dialog = page.getByRole("dialog");
     await expect(dialog).toContainText("同じURLで再び回答できます");
     await dialog.getByRole("button", { name: "対象外にする" }).click();
@@ -283,9 +265,7 @@ test.describe("名簿", () => {
     await expect(getRow(page, "山田 花子")).toContainText("対象外にしました");
     await expect(page.getByText("（ほかに対象外 1人）")).toBeVisible();
 
-    await page
-      .getByRole("button", { name: "「山田 花子」を対象に戻す" })
-      .click();
+    await chooseRowAction(page, "「山田 花子」を対象に戻す");
     await expect(getRow(page, "山田 花子")).toContainText("対象に戻しました");
     await expect(page.getByText(/ほかに対象外/)).toHaveCount(0);
   });
@@ -295,7 +275,7 @@ test.describe("名簿", () => {
     await addChildren(admin.client, id, ["山田 花子", "佐藤 太郎"]);
     await page.goto(`/admin/${id}/responses`);
 
-    await page.getByRole("button", { name: "「山田 花子」を削除" }).click();
+    await chooseRowAction(page, "「山田 花子」を削除");
     await page
       .getByRole("dialog")
       .getByRole("button", { name: "削除する" })
