@@ -3,6 +3,11 @@ import { z } from "zod";
 import { hashAccessToken, isAccessTokenFormat } from "@/lib/access-token";
 import { createServiceClient } from "@/lib/supabase/service-client";
 
+const timeRangeSchema = {
+  starts_at: z.iso.datetime({ offset: true }),
+  ends_at: z.iso.datetime({ offset: true }),
+};
+
 const surveySchema = z.object({
   link_id: z.uuid(),
   child_name: z.string(),
@@ -10,16 +15,17 @@ const surveySchema = z.object({
   class_name: z.string(),
   view: z.enum(["open", "closed", "confirmed"]),
   answer_deadline: z.iso.datetime({ offset: true }),
-  choices: z.array(z.object({ slot_id: z.uuid() })),
-  meeting: z
-    .object({
-      starts_at: z.iso.datetime({ offset: true }),
-      ends_at: z.iso.datetime({ offset: true }),
-    })
-    .nullable(),
+  max_choices: z.number().int(),
+  required_choices: z.number().int(),
+  slots: z.array(z.object({ id: z.uuid(), ...timeRangeSchema })),
+  choices: z.array(z.object({ slot_id: z.uuid(), ...timeRangeSchema })),
+  meeting: z.object(timeRangeSchema).nullable(),
 });
 
-/** 保護者の画面に出す、その園児の情報。回答の入力に使う情報は、工程7で加える。 */
+/** 面談枠（開始・終了の時刻）。 */
+export type SurveySlot = { id: string; startsAt: Date; endsAt: Date };
+
+/** 保護者の画面に出す、その園児の情報。 */
 export type Survey = {
   linkId: string;
   childName: string;
@@ -28,9 +34,16 @@ export type Survey = {
   /** open：回答受付中（締切前）／closed：締切後・調整中／confirmed：日程確定 */
   view: "open" | "closed" | "confirmed";
   answerDeadline: Date;
+  /** 選べる希望の数（最大・必須） */
+  maxChoices: number;
+  requiredChoices: number;
+  /** 選べる面談枠（受付中だけ。時刻の順） */
+  slots: SurveySlot[];
+  /** 今の回答（第1希望から順。未回答なら空） */
+  choices: SurveySlot[];
   hasAnswered: boolean;
   /** 確定した面談の日時（日程確定で、割り当てがある場合だけ） */
-  meeting: { startsAt: Date; endsAt: Date } | null;
+  meeting: Omit<SurveySlot, "id"> | null;
 };
 
 /**
@@ -62,10 +75,27 @@ export async function findSurvey(token: string): Promise<Survey | null> {
     className: parsed.class_name,
     view: parsed.view,
     answerDeadline: new Date(parsed.answer_deadline),
+    maxChoices: parsed.max_choices,
+    requiredChoices: parsed.required_choices,
+    slots: parsed.slots.map(({ id, ...range }) => toSlot(id, range)),
+    choices: parsed.choices.map(({ slot_id, ...range }) =>
+      toSlot(slot_id, range),
+    ),
     hasAnswered: parsed.choices.length > 0,
     meeting: parsed.meeting && {
       startsAt: new Date(parsed.meeting.starts_at),
       endsAt: new Date(parsed.meeting.ends_at),
     },
+  };
+}
+
+function toSlot(
+  id: string,
+  range: { starts_at: string; ends_at: string },
+): SurveySlot {
+  return {
+    id,
+    startsAt: new Date(range.starts_at),
+    endsAt: new Date(range.ends_at),
   };
 }

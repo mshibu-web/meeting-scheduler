@@ -2,13 +2,16 @@ import { WarningMessage } from "@/components/ui/warning-message";
 import { SlotShortageNotice } from "@/features/events/components/slot-shortage-notice";
 import { getSlotDemand } from "@/features/events/headcount";
 import type { Roster } from "../queries";
-import { countChildren } from "../summary";
+import { countChildren, countResponses } from "../summary";
 
 /** 予定人数・登録人数・面談枠の数と、人数の違いや枠の不足の知らせ。 */
 export function RosterSummary({ roster }: { roster: Roster }) {
   const { activeCount, excludedCount } = countChildren(roster.children);
   const planned = roster.plannedChildCount;
   const slotDemand = getSlotDemand(roster.status, planned, activeCount);
+  // 回答は受付開始後に届くため、準備中は出さない。
+  const responses =
+    roster.status === "preparing" ? null : countResponses(roster.children);
 
   return (
     <section aria-label="人数のまとめ" className="flex flex-col gap-3">
@@ -34,6 +37,24 @@ export function RosterSummary({ roster }: { roster: Roster }) {
           <dt className="text-sm text-muted">面談枠</dt>
           <dd className="text-lg font-bold">{roster.slotCount}枠</dd>
         </div>
+        {responses && (
+          <>
+            <div>
+              <dt className="text-sm text-muted">回答済み</dt>
+              <dd className="text-lg font-bold">{responses.answered}人</dd>
+            </div>
+            <div>
+              <dt className="text-sm text-muted">未回答</dt>
+              <dd className="text-lg font-bold">{responses.unanswered}人</dd>
+            </div>
+            <div>
+              <dt className="text-sm text-muted">回答率</dt>
+              <dd className="text-lg font-bold">
+                {responses.rate === null ? "−" : `${responses.rate}%`}
+              </dd>
+            </div>
+          </>
+        )}
       </dl>
       {planned !== null && planned !== activeCount && (
         <WarningMessage data-testid="headcount-gap">

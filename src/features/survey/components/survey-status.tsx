@@ -1,9 +1,9 @@
-import { formatDateTime, formatFullDate, formatTime } from "@/lib/format";
+import { formatFullDate, formatTimeRange } from "@/lib/format";
 import type { Survey } from "../queries";
+import { SurveyAnswer } from "./survey-answer";
 
 /**
  * 保護者の画面：その園児の面談の案内と、案件の状態に応じた表示（requirements.md 3.17）。
- * 希望日時の入力（受付中）は工程7で加える。
  */
 export function SurveyStatus({ survey }: { survey: Survey }) {
   return (
@@ -41,8 +41,7 @@ function StatusBody({ survey }: { survey: Survey }) {
         <p className="text-2xl font-bold">
           {formatFullDate(survey.meeting.startsAt)}
           <br />
-          {formatTime(survey.meeting.startsAt)}〜
-          {formatTime(survey.meeting.endsAt)}
+          {formatTimeRange(survey.meeting)}
         </p>
       </>
     );
@@ -59,20 +58,5 @@ function StatusBody({ survey }: { survey: Survey }) {
       </>
     );
   }
-  return (
-    <>
-      <h2 className="text-xl font-bold">
-        {survey.hasAnswered ? "✓ 回答済みです" : "希望日時をお選びください"}
-      </h2>
-      <p>
-        回答期限：
-        <span className="font-bold">
-          {formatDateTime(survey.answerDeadline)}
-        </span>
-      </p>
-      <p className="text-sm text-muted">
-        希望日時を選ぶ画面は、ただいま準備中です。
-      </p>
-    </>
-  );
+  return <SurveyAnswer survey={survey} />;
 }

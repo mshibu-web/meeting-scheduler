@@ -19,8 +19,10 @@ import { GuideTemplateEditor } from "@/features/links/components/guide-template-
 import { countLinkStates } from "@/features/links/targets";
 import type { RosterPermissions } from "../permissions";
 import type { Roster } from "../queries";
+import { matchesResponseFilter, type ResponseFilter } from "../summary";
 import { AddChildrenForm } from "./add-children-form";
 import { ChildRow } from "./child-row";
+import { ResponseFilterControl } from "./response-filter";
 
 /** 「個別案内」の列の説明（1か所だけに出す）。 */
 const GUIDE_HINT = "案内文をコピーし、保護者への連絡にご利用ください。";
@@ -40,6 +42,9 @@ export function RosterEditor({ roster, permissions }: RosterEditorProps) {
   const [hasDraft, setHasDraft] = useState(false);
   const [isEditingGuide, setIsEditingGuide] = useState(false);
   const [onlyUndistributed, setOnlyUndistributed] = useState(false);
+  const [responseFilter, setResponseFilter] = useState<ResponseFilter>("all");
+  // 回答は受付開始後に届くため、準備中は回答で絞り込まない。
+  const canFilterResponses = roster.status !== "preparing";
   const links = useIssuedLinks({
     eventId,
     eventTitle: roster.title,
@@ -61,8 +66,10 @@ export function RosterEditor({ roster, permissions }: RosterEditorProps) {
   const targetCount = children.filter((child) => !child.isExcluded).length;
 
   const showChild = (child: Roster["children"][number]) =>
-    !onlyUndistributed ||
-    (!child.isExcluded && child.linkState !== "distributed");
+    (!onlyUndistributed ||
+      (!child.isExcluded && child.linkState !== "distributed")) &&
+    (!canFilterResponses || matchesResponseFilter(child, responseFilter));
+  const hasVisibleChild = children.some(showChild);
   const listMessage = feedback.feedbackOf("list");
 
   return (
@@ -141,6 +148,14 @@ export function RosterEditor({ roster, permissions }: RosterEditorProps) {
           {listMessage && (
             <SuccessMessage className="px-2">{listMessage}</SuccessMessage>
           )}
+          {canFilterResponses && children.length > 0 && (
+            <div className="sm:ml-auto">
+              <ResponseFilterControl
+                value={responseFilter}
+                onChange={setResponseFilter}
+              />
+            </div>
+          )}
         </div>
         {children.length === 0 ? (
           <p>まだ園児が登録されていません。</p>
@@ -207,6 +222,7 @@ export function RosterEditor({ roster, permissions }: RosterEditorProps) {
                   ),
               )}
             </table>
+            {!hasVisibleChild && <p>該当する園児はいません。</p>}
           </>
         )}
       </section>

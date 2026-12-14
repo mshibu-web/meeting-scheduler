@@ -45,3 +45,9 @@ export const formatMonth = (instant: Date) => monthFormat.format(instant);
 export const formatDate = (instant: Date) => dateFormat.format(instant);
 /** 例：14:00 */
 export const formatTime = (instant: Date) => timeFormat.format(instant);
+/** 例：14:00〜14:15 */
+export const formatTimeRange = (range: { startsAt: Date; endsAt: Date }) =>
+  `${formatTime(range.startsAt)}〜${formatTime(range.endsAt)}`;
+/** 例：1月18日(月) 14:00〜14:15 */
+export const formatSlot = (range: { startsAt: Date; endsAt: Date }) =>
+  `${formatDate(range.startsAt)} ${formatTimeRange(range)}`;

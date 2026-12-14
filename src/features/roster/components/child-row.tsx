@@ -1,6 +1,7 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
+import { Button } from "@/components/ui/button";
 import { ConfirmDialogPanel } from "@/components/ui/confirm-dialog";
 import { FieldError } from "@/components/ui/field-error";
 import { RowMenu, type RowMenuItem } from "@/components/ui/row-menu";
@@ -14,6 +15,7 @@ import {
 import { deleteChild, setChildExcluded } from "../actions";
 import type { RosterPermissions } from "../permissions";
 import type { RosterChild } from "../queries";
+import { AnswerChoices } from "./answer-choices";
 import { ChildNameEditor } from "./child-name-editor";
 import { ChildStatus } from "./child-status";
 
@@ -58,6 +60,10 @@ export function ChildRow({
   link,
 }: ChildRowProps) {
   const [isEditing, setIsEditing] = useState(false);
+  // 25〜30人でも一覧しやすいよう、回答の内容は「確認」を押したときだけ出す。
+  const [isAnswerOpen, setIsAnswerOpen] = useState(false);
+  const answerId = useId();
+  const hasAnswer = child.choices.length > 0;
   const include = useAction();
   const excludeRef = useRef<HTMLDialogElement>(null);
   const deleteRef = useRef<HTMLDialogElement>(null);
@@ -126,8 +132,12 @@ export function ChildRow({
       : []),
   ];
 
+  const showsAnswer = hasAnswer && isAnswerOpen;
   const hasDetails =
-    (showsLinks && cells.hasVisibleDetails) || include.error || message;
+    showsAnswer ||
+    (showsLinks && cells.hasVisibleDetails) ||
+    include.error ||
+    message;
 
   return (
     <tbody className="border-t border-divider first:border-t-0 max-sm:block max-sm:px-3 max-sm:py-3">
@@ -144,6 +154,21 @@ export function ChildRow({
               {child.name}
             </span>
             <ChildStatus child={child} />
+            {hasAnswer && (
+              <div className="w-20 shrink-0">
+                <Button
+                  variant="secondary"
+                  size="compact"
+                  aria-label={`「${child.name}」の回答を確認`}
+                  aria-expanded={isAnswerOpen}
+                  // 閉じているときは一覧がないため、開いているときだけ参照する。
+                  aria-controls={isAnswerOpen ? answerId : undefined}
+                  onClick={() => setIsAnswerOpen(!isAnswerOpen)}
+                >
+                  確認 {isAnswerOpen ? "▲" : "▼"}
+                </Button>
+              </div>
+            )}
           </div>
         </td>
         <td className={`${CELL} max-sm:col-start-1 max-sm:row-start-2`}>
@@ -206,6 +231,7 @@ export function ChildRow({
           }
         >
           <div className="flex flex-col items-start gap-2">
+            {showsAnswer && <AnswerChoices id={answerId} child={child} />}
             {showsLinks && cells.details}
             <div role="alert" className="empty:hidden">
               {include.error && <FieldError message={include.error} />}
