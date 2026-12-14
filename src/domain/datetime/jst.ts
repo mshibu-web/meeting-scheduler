@@ -75,3 +75,15 @@ export function isWeekend(date: string): boolean {
   const dayOfWeek = new Date(`${date}T00:00:00Z`).getUTCDay();
   return dayOfWeek === 0 || dayOfWeek === 6;
 }
+
+/** 面談枠などを、日本時間の日付ごとにまとめる（並びは保つ）。 */
+export function groupByJstDate<T extends { startsAt: Date }>(
+  slots: readonly T[],
+): { date: string; slots: T[] }[] {
+  const groups = new Map<string, T[]>();
+  for (const slot of slots) {
+    const date = toJstDate(slot.startsAt);
+    groups.set(date, [...(groups.get(date) ?? []), slot]);
+  }
+  return [...groups].map(([date, grouped]) => ({ date, slots: grouped }));
+}

@@ -3,6 +3,7 @@ import Link from "next/link";
 const TABS = [
   { key: "settings", label: "面談設定", path: "settings" },
   { key: "responses", label: "名簿・回答", path: "responses" },
+  { key: "schedule", label: "日程調整", path: "schedule" },
 ] as const;
 
 export type EventTab = (typeof TABS)[number]["key"];

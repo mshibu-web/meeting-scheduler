@@ -285,12 +285,13 @@ describe("案件の状態", () => {
     expect(action(NOW).link?.label).toContain("締切");
   });
 
-  test("まだ画面がない操作には、リンクを付けない", () => {
+  test("締切後の操作は日程調整・印刷の画面へ案内し、まだ画面がない操作（終了後）にはリンクを付けない", () => {
+    // 締切ちょうど（締切後）の時点。
     const hrefs: Record<EventStatus, string | undefined> = {
       preparing: "/admin/x/settings",
-      collecting: "/admin/x/responses",
-      adjusting: undefined,
-      confirmed: undefined,
+      collecting: "/admin/x/schedule",
+      adjusting: "/admin/x/schedule",
+      confirmed: "/admin/x/print",
       ended: undefined,
     };
     for (const status of EVENT_STATUSES) {

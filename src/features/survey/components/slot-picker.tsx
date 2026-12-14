@@ -2,11 +2,11 @@
 
 import { Button } from "@/components/ui/button";
 import { useHydrated } from "@/components/ui/use-hydrated";
+import { groupByJstDate } from "@/domain/datetime/jst";
 import { formatDate, formatTimeRange } from "@/lib/format";
 import {
   countRemainingRequired,
   countSelectableChoices,
-  groupByDate,
   toggleChoice,
 } from "../choices";
 import type { SurveySlot } from "../queries";
@@ -55,7 +55,7 @@ export function SlotPicker({
           最大 {limit}件
         </span>
       </p>
-      {groupByDate(slots).map(({ date, slots: daySlots }) => (
+      {groupByJstDate(slots).map(({ date, slots: daySlots }) => (
         <section key={date} aria-label={formatDate(daySlots[0]!.startsAt)}>
           <h3 className="mb-2 font-bold">
             {formatDate(daySlots[0]!.startsAt)}

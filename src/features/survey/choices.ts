@@ -1,5 +1,4 @@
 import { z } from "zod";
-import { toJstDate } from "@/domain/datetime/jst";
 
 /**
  * 実際に選べる希望の上限。面談枠が最大の希望数より少ない案件もある
@@ -60,16 +59,4 @@ export function countRemainingRequired(
   requiredChoices: number,
 ): number {
   return Math.max(requiredChoices - selectedCount, 0);
-}
-
-/** 面談枠を、日本時間の日付ごとにまとめる（枠の並びは保つ）。 */
-export function groupByDate<T extends { startsAt: Date }>(
-  slots: readonly T[],
-): { date: string; slots: T[] }[] {
-  const groups = new Map<string, T[]>();
-  for (const slot of slots) {
-    const date = toJstDate(slot.startsAt);
-    groups.set(date, [...(groups.get(date) ?? []), slot]);
-  }
-  return [...groups].map(([date, grouped]) => ({ date, slots: grouped }));
 }

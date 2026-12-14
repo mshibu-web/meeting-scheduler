@@ -35,6 +35,31 @@ const MESSAGES = new Map([
     "deadline_not_before_first_slot",
     "回答締切は、最初の面談枠より前にしてください。",
   ],
+  ["deadline_not_passed", "回答締切の前のため、日程の調整を始められません。"],
+  [
+    "schedule_changed",
+    "ほかの画面で日程が変更されました。最新の内容を表示したので、確認してからもう一度操作してください。",
+  ],
+  [
+    "invalid_assignment",
+    "割り当てできない内容が含まれています。画面を更新してください。",
+  ],
+  [
+    "agreement_required",
+    "希望外の日時にするには、保護者と合意済みであることの確認が必要です。",
+  ],
+  [
+    "slot_taken",
+    "その面談枠は、ほかの園児に割り当てられています。画面を更新してください。",
+  ],
+  [
+    "unassigned_children",
+    "面談日時が決まっていない園児がいるため、確定できません。手動で割り当てるか、対象外にしてください。",
+  ],
+  [
+    "too_late_to_confirm",
+    "最後の面談日から7日以上たっているため、確定できません。",
+  ],
 ]);
 
 const UNEXPECTED_MESSAGE =

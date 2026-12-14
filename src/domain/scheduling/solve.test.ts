@@ -95,6 +95,66 @@ describe("希望の状況ごとの結果（requirements.md 8.3）", () => {
     }
   });
 
+  test("人数と希望順位の合計が同じなら、回答した希望の件数が多い園児を優先する", () => {
+    // 枠a〜cを6人が希望。人数3・順位の合計4になる組み合わせのうち、
+    // 3件回答した江口が a（第1希望）に入る組み合わせを、1件だけの3人より優先する。
+    const preferences = prefer({
+      aoki: "a",
+      ishii: "a",
+      ueda: "a",
+      eguchi: "a b c",
+      ono: "b c",
+      kato: "b",
+    });
+    for (let i = 0; i < 50; i++) {
+      const result = solveSchedule(preferences, `seed-${i}`);
+      expect(slotsByChild(preferences, `seed-${i}`)).toEqual({
+        eguchi: "a",
+        kato: "b",
+        ono: "c",
+      });
+      expect(result.rankTotal).toBe(4);
+    }
+  });
+
+  test("回答した希望の件数より、希望順位の合計を優先する", () => {
+    // 枠1は、3件回答した H の第1希望でもあるため H が入る（同点なら件数の多い H）。
+    // A（2件）を第2希望の枠2に入れると、1件だけの C は外れるが、順位の合計が4から5に増える。
+    // 件数を優先すれば A を入れたいが、順位の合計を優先して入れない。
+    const preferences = prefer({
+      A: "1 2",
+      H: "1 3 4",
+      C: "2",
+      D: "3",
+      E: "4",
+    });
+    for (let i = 0; i < 50; i++) {
+      const result = solveSchedule(preferences, `seed-${i}`);
+      expect(slotsByChild(preferences, `seed-${i}`)).toEqual({
+        H: "1",
+        C: "2",
+        D: "3",
+        E: "4",
+      });
+      expect(result.rankTotal).toBe(4);
+    }
+  });
+
+  test("回答した希望の件数より、割り当て人数を優先する", () => {
+    // A（3件）を枠1に入れると、枠1だけを希望する B が入れず2人になる。A を枠2・3に入れれば3人。
+    // A は第1希望に入れないが、人数を優先する。
+    for (let i = 0; i < 50; i++) {
+      const result = solveSchedule(
+        prefer({ A: "1 2 3", B: "1", C: "2" }),
+        `seed-${i}`,
+      );
+      expect(result.assignments).toHaveLength(3);
+      expect(
+        slotsByChild(prefer({ A: "1 2 3", B: "1", C: "2" }), `seed-${i}`),
+      ).toEqual({ A: "3", B: "1", C: "2" });
+    }
+  });
+
   test("希望順位の合計より、割り当て人数を優先する", () => {
     // Aを第1希望にするとBが入れない。Aが第5希望まで下がれば、5人全員が入る。
     expect(slotsByChild(prefer({ A: "1 2 3 4 5", B: "1" })).B).toBe("1");
@@ -143,8 +203,11 @@ describe("希望の状況ごとの結果（requirements.md 8.3）", () => {
 describe("総当たりの答えとの一致", () => {
   type Outcome = { slotIds: (string | null)[]; score: number[] };
 
-  /** すべての割り当て方を調べ、「未割り当て人数→順位の合計→くじ順の順位」が最小のものを選ぶ。 */
-  function solveByBruteForce(preferences: ChildPreference[], seed: string) {
+  /**
+   * すべての割り当て方を調べ、「未割り当て人数→順位の合計→割り当てなしの園児の回答件数の合計
+   * →くじ順の順位」が最小のものを選ぶ。
+   */
+  function searchAll(preferences: ChildPreference[], seed: string) {
     const children = sortByLottery(preferences, seed);
     let best: Outcome | null = null;
 
@@ -163,6 +226,11 @@ describe("総当たりの答えとの一致", () => {
       const score = [
         ranks.length - assigned.length,
         assigned.reduce((sum, rank) => sum + rank, 0),
+        children.reduce(
+          (sum, child, i) =>
+            chosen[i] === null ? sum + child.slotIds.length : sum,
+          0,
+        ),
         ...ranks,
       ];
       if (best === null || isSmaller(score, best.score)) {
@@ -170,8 +238,12 @@ describe("総当たりの答えとの一致", () => {
       }
     }
     visit([]);
+    return { children, best: best! as Outcome };
+  }
 
-    const { slotIds } = best! as Outcome;
+  function solveByBruteForce(preferences: ChildPreference[], seed: string) {
+    const { children, best } = searchAll(preferences, seed);
+    const { slotIds } = best;
     return Object.fromEntries(
       children.flatMap(({ childId }, i) =>
         slotIds[i] === null ? [] : [[childId, slotIds[i]]],
@@ -183,6 +255,23 @@ describe("総当たりの答えとの一致", () => {
     const i = a.findIndex((value, index) => value !== b[index]);
     return i !== -1 && a[i] < b[i];
   }
+
+  test("回答件数の優先は、割り当て人数と希望順位の合計を変えない（回答件数を考えない場合の最適値と一致）", () => {
+    const random = createRandom(4);
+    for (let i = 0; i < 500; i++) {
+      const preferences = randomPreferences(random, {
+        children: 1 + Math.floor(random() * 6),
+        slots: 2 + Math.floor(random() * 5),
+        maxChoices: 5,
+      });
+      const { best } = searchAll(preferences, `seed-${i}`);
+      const result = solveSchedule(preferences, `seed-${i}`);
+      // best.score の先頭2つは、回答件数より上位の「未割り当て人数」と「順位の合計」。
+      expect([result.unassignedChildIds.length, result.rankTotal]).toEqual(
+        best.score.slice(0, 2),
+      );
+    }
+  });
 
   test("ランダムな500通りの希望で、常に一致する", () => {
     const random = createRandom(1);

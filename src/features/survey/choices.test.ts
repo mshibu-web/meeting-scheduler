@@ -2,7 +2,6 @@ import { describe, expect, test } from "vitest";
 import {
   countRemainingRequired,
   countSelectableChoices,
-  groupByDate,
   parseSlotIds,
   toggleChoice,
 } from "./choices";
@@ -46,19 +45,6 @@ test("必須の希望数まで、あと何件か", () => {
   expect(countRemainingRequired(1, 2)).toBe(1);
   expect(countRemainingRequired(2, 2)).toBe(0);
   expect(countRemainingRequired(3, 2)).toBe(0);
-});
-
-test("面談枠を日本時間の日付ごとにまとめる（UTCでは前日でも、日本時間の日付で分ける）", () => {
-  const slot = (iso: string) => ({ startsAt: new Date(iso) });
-  const groups = groupByDate([
-    slot("2099-01-19T00:30:00+09:00"),
-    slot("2099-01-19T14:00:00+09:00"),
-    slot("2099-01-20T09:00:00+09:00"),
-  ]);
-  expect(groups.map(({ date, slots }) => [date, slots.length])).toEqual([
-    ["2099-01-19", 2],
-    ["2099-01-20", 1],
-  ]);
 });
 
 describe("countSelectableChoices", () => {

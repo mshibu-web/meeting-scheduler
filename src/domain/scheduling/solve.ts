@@ -2,7 +2,8 @@ import { sortByLottery } from "./lottery";
 import { findMinCostMatching, type Candidate } from "./matching";
 
 /** 結果が変わる改修をしたら増やす。過去の結果を、どの計算方法で出したか分かるようにする。 */
-export const ALGORITHM_VERSION = 1;
+export const ALGORITHM_VERSION = 2;
+// 版の記録：1＝人数 → 希望順位の合計 → 抽選。2＝希望順位の合計と抽選の間に「回答した希望の件数」を加えた。
 
 /** 回答済みで対象外ではない園児の希望。slotIds は第1希望から順に並べる。 */
 export type ChildPreference = { childId: string; slotIds: readonly string[] };
@@ -59,10 +60,14 @@ export function solveSchedule(
 /**
  * 調整ルールの優先順位を、1つの数（コスト）に置き換える。
  *
- *   コスト ＝ 未割り当ての人数 × 特大 ＋ 希望順位の合計 × 大 ＋ くじの順番による差
+ *   コスト ＝ 未割り当ての人数 × 特大 ＋ 希望順位の合計 × 大
+ *          ＋ 割り当てなしの園児が回答した希望の件数 × 中 ＋ くじの順番による差
  *
  * 上位の1は、下位をすべて足した数より必ず大きい。このためコストの合計を最小にすれば、
- * 「人数 → 希望順位の合計 → くじ」の順に優先される。通常の数値では桁が足りないため bigint を使う。
+ * 「人数 → 希望順位の合計 → 回答した希望の件数 → くじ」の順に優先される。
+ * 回答件数は、人数と希望順位の合計が同じ組み合わせの中でだけ効き、多く回答した園児が入る方を選ぶ
+ * （割り当てなしになる園児の件数の合計を小さくする＝割り当てた園児の件数の合計を大きくする）。
+ * 通常の数値では桁が足りないため bigint を使う。
  */
 function buildCandidates(
   children: readonly ChildPreference[],
@@ -73,8 +78,11 @@ function buildCandidates(
 
   // くじの差は「1人1桁」の数で表す。くじが先の人ほど上の桁になる。
   const base = BigInt(maxChoices + 1);
-  const rankUnit = base ** BigInt(children.length);
-  const unassignedUnit = rankUnit * BigInt(children.length * maxChoices + 1);
+  // 各段階の合計は、どれも「人数 × 最大の希望件数」を超えない。
+  const levelSize = BigInt(children.length * maxChoices + 1);
+  const choiceCountUnit = base ** BigInt(children.length);
+  const rankUnit = choiceCountUnit * levelSize;
+  const unassignedUnit = rankUnit * levelSize;
 
   return children.map((child, childIndex) => {
     const digitUnit = base ** BigInt(children.length - 1 - childIndex);
@@ -86,7 +94,10 @@ function buildCandidates(
     // 「割り当てなし」は、1人に1つずつ用意した架空の枠として扱う。
     const unassigned = {
       right: slotIds.length + childIndex,
-      cost: unassignedUnit + digitUnit * BigInt(maxChoices),
+      cost:
+        unassignedUnit +
+        choiceCountUnit * BigInt(child.slotIds.length) +
+        digitUnit * BigInt(maxChoices),
     };
     return [...choices, unassigned];
   });

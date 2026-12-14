@@ -47,7 +47,7 @@ export function getNextAction(
   const isClosed = hasReached(event.answerDeadline, now);
   const settingsHref = `/admin/${event.id}/settings`;
   const rosterHref = `/admin/${event.id}/responses`;
-  // 日程調整などの画面へのリンクは、その画面を作る工程（8〜9）で加える。
+  const scheduleHref = `/admin/${event.id}/schedule`;
   switch (event.status) {
     case "preparing":
       if (isClosed) {
@@ -69,16 +69,26 @@ export function getNextAction(
             },
           };
     case "collecting":
-      return {
-        message: isClosed
-          ? "回答の受付が終わりました。日程の調整を始めてください。"
-          : "回答の状況を確認してください。",
-        link: { label: "名簿・回答を開く", href: rosterHref },
-      };
+      return isClosed
+        ? {
+            message: "回答の受付が終わりました。日程の調整を始めてください。",
+            link: { label: "日程調整を始める", href: scheduleHref },
+          }
+        : {
+            message: "回答の状況を確認してください。",
+            link: { label: "名簿・回答を開く", href: rosterHref },
+          };
     case "adjusting":
-      return { message: "日程を確認し、確定してください。" };
+      return {
+        message: "日程を確認し、確定してください。",
+        link: { label: "日程を調整する", href: scheduleHref },
+      };
     case "confirmed":
-      return { message: "面談が終わったら、案件を終了してください。" };
+      // 案件の終了は工程9で加える。
+      return {
+        message: "面談が終わったら、案件を終了してください。",
+        link: { label: "日程表を印刷する", href: `/admin/${event.id}/print` },
+      };
     case "ended":
       return {
         message:
