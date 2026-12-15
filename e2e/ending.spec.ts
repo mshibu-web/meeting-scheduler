@@ -117,6 +117,53 @@ test("受付中の案件を中止すると、個別URLも開いている画面�
   const card = getCard(page, title);
   await expect(card).toContainText("面談終了");
   await expect(card).toContainText(`個人情報の削除予定${purgeDate}`);
+
+  // 自動削除を待たずに削除する。キャンセルでは削除しない。
+  await card.getByRole("link", { name: "日程を見る" }).click();
+  const deletion = page.getByRole("region", { name: "案件の削除" });
+  await expect(deletion).toContainText(`${purgeDate} に自動で削除されます。`);
+  await deletion.getByRole("button", { name: "この案件を今すぐ削除" }).click();
+  await expect(dialog).toHaveAccessibleName("この案件を削除しますか？");
+  await expect(dialog).toContainText(title);
+  await expect(dialog).toContainText("対象の園児2人回答済み1人");
+  await expect(dialog).toContainText("削除すると、復元できません。");
+  await expect(dialog).not.toContainText("先に印刷");
+  await dialog.getByRole("button", { name: "キャンセル" }).click();
+  await page.reload();
+  await expect(notice).toBeVisible();
+  await deletion.getByRole("button", { name: "この案件を今すぐ削除" }).click();
+
+  // 開いたままのダイアログから、別の画面（または自動処理）で先に削除された案件を削除しようとした場合
+  const elsewhere = await page.context().newPage();
+  await elsewhere.goto(`/admin/${eventId}/schedule`);
+  await elsewhere.getByRole("button", { name: "この案件を今すぐ削除" }).click();
+  await elsewhere
+    .getByRole("dialog")
+    .getByRole("button", { name: "削除する" })
+    .click();
+  await expect(elsewhere).toHaveURL(/\/admin(\?|$)/);
+  await expect(elsewhere.getByText("案件を削除しました")).toBeVisible();
+  await expect(getCard(elsewhere, title)).toHaveCount(0);
+  await elsewhere.close();
+  await dialog.getByRole("button", { name: "削除する" }).click();
+  await expect(dialog.getByRole("alert")).toContainText(
+    "案件が見つかりません。画面を更新してください。",
+  );
+
+  // 管理者のどの画面でも見られず、関連データも残らない。
+  for (const path of ["schedule", "responses", "settings", "print"]) {
+    await page.goto(`/admin/${eventId}/${path}`);
+    await expect(page.getByText("山田 花子")).toHaveCount(0);
+    await expect(page.getByText(title)).toHaveCount(0);
+  }
+  for (const table of ["children", "responses", "slots"] as const) {
+    const { count, error } = await admin.client
+      .from(table)
+      .select("event_id", { count: "exact", head: true })
+      .eq("event_id", eventId);
+    expect(error).toBeNull();
+    expect(count).toBe(0);
+  }
 });
 
 test("受付開始後に、回答締切を延長でき、面談名・クラス名を修正でき、保護者の画面に反映される", async ({

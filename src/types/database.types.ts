@@ -462,6 +462,7 @@ export type Database = {
       };
       create_event: { Args: { p_settings: Json }; Returns: string };
       delete_child: { Args: { p_child_id: string }; Returns: undefined };
+      delete_ended_event: { Args: { p_event_id: string }; Returns: undefined };
       delete_event: { Args: { p_event_id: string }; Returns: undefined };
       delete_test_event: {
         Args: { p_event_id: string; p_mark: string };

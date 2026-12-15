@@ -1,6 +1,7 @@
 "use server";
 
 import { refresh } from "next/cache";
+import { redirect } from "next/navigation";
 import { z } from "zod";
 import { requireAdmin } from "@/features/auth/queries";
 import { toUserMessage } from "@/lib/db-error";
@@ -32,6 +33,21 @@ export async function endEvent(eventId: string): Promise<ActionResult> {
   const supabase = await createSessionClient();
   const { error } = await supabase.rpc("end_event", { p_event_id: eventId });
   return finish("end_event", error);
+}
+
+/**
+ * 終了した案件を、自動削除を待たずに削除する。園児・回答などの関連データも、DBで連鎖して削除される。
+ * 成功したら一覧へ移動し、「案件を削除しました」と表示する（値は、続けて削除しても毎回表示するための印）。
+ */
+export async function deleteEndedEvent(eventId: string): Promise<ActionResult> {
+  await requireAdmin();
+  if (!isEventId(eventId)) return INVALID_INPUT;
+  const supabase = await createSessionClient();
+  const { error } = await supabase.rpc("delete_ended_event", {
+    p_event_id: eventId,
+  });
+  if (error) return { error: toUserMessage("delete_ended_event", error) };
+  redirect(`/admin?deleted=${Date.now()}`);
 }
 
 /** 面談名・クラス名の誤字を修正する。 */

@@ -155,7 +155,7 @@ from (
     ('anon', null),
     (
       'authenticated',
-      'add_children confirm_schedule create_event delete_child delete_event end_event'
+      'add_children confirm_schedule create_event delete_child delete_ended_event delete_event end_event'
       || ' extend_answer_deadline issue_access_links rename_child rename_event'
       || ' save_auto_schedule save_manual_assignments set_child_excluded set_guide_template'
       || ' set_link_distributed start_adjusting start_collecting update_event_settings'
@@ -405,6 +405,7 @@ begin
     format('select public.extend_answer_deadline(%L, now())', v_event),
     format('select public.start_collecting(%L)', v_event),
     format('select public.delete_event(%L)', v_event),
+    format('select public.delete_ended_event(%L)', v_event),
     format('select public.add_children(%L, array[''x''])', v_event),
     format('select public.rename_child(%L, ''x'')', v_c[1]),
     format('select public.delete_child(%L)', v_c[1]),
@@ -916,6 +917,143 @@ begin
   -- 実行履歴の整理の命令も実行できる。
   select j.command into v_command from cron.job j where j.jobname = 'daily-maintenance-history';
   execute v_command;
+end
+$test$;
+
+------------------------------------------------------------------------------
+-- 6. 終了した案件の手動削除（工程9-2）
+------------------------------------------------------------------------------
+
+-- 関連データがすべてそろった案件を作る（終了・削除の期限は、何日前かで指定する）。
+create function pg_temp.add_full_event(
+  p_owner uuid, p_title text, p_status text, p_auto_end integer, p_ended integer
+) returns uuid language plpgsql as $$
+declare
+  v_event uuid;
+  v_day uuid;
+  v_window uuid;
+  v_slot uuid;
+  v_child uuid;
+begin
+  insert into public.events (owner_id, title, class_name, status, answer_deadline, meeting_minutes,
+    buffer_minutes, max_choices, required_choices, lottery_seed, auto_end_at, ended_at)
+  values (p_owner, p_title, 'テスト組', p_status, '2026-01-12T08:00:00Z', 15, 5, 1, 1, 'seed',
+    now() - make_interval(days => p_auto_end), now() - make_interval(days => p_ended))
+  returning id into v_event;
+  insert into public.event_days (event_id, date, start_time, end_time)
+  values (v_event, '2026-01-19', '14:00', '15:00') returning id into v_day;
+  insert into public.event_breaks (event_id, event_day_id, start_time, end_time)
+  values (v_event, v_day, '14:30', '14:40');
+  insert into public.choice_windows (event_id, starts_at, ends_at)
+  values (v_event, '2026-01-19T05:00:00Z', '2026-01-19T06:00:00Z') returning id into v_window;
+  insert into public.slots (event_id, window_id, starts_at, ends_at)
+  values (v_event, v_window, '2026-01-19T05:00:00Z', '2026-01-19T05:15:00Z') returning id into v_slot;
+  insert into public.children (event_id, name) values (v_event, 'テスト園児41') returning id into v_child;
+  insert into public.access_links (event_id, child_id, token_hash)
+  values (v_event, v_child, pg_temp.hash_of(v_event::text));
+  insert into public.responses (event_id, child_id) values (v_event, v_child);
+  insert into public.response_choices (event_id, child_id, rank, window_id) values (v_event, v_child, 1, v_window);
+  insert into public.assignments (event_id, child_id, slot_id, source, choice_rank)
+  values (v_event, v_child, v_slot, 'auto', 1);
+  insert into public.adjustment_runs (event_id, seed, algorithm_version, assigned_count, unassigned_count, rank_total)
+  values (v_event, 'seed', 3, 1, 0, 1);
+  return v_event;
+end
+$$;
+
+-- 案件と関連データの行数を、public の全テーブルから数える（テーブルが増えても漏れない）。
+create function pg_temp.count_rows_of(p_event_id uuid) returns text language plpgsql as $$
+declare
+  v_table text;
+  v_count integer;
+  v_result text := '';
+begin
+  for v_table in
+    select c.relname from pg_class c
+    where c.relnamespace = 'public'::regnamespace and c.relkind = 'r' order by c.relname
+  loop
+    execute format('select count(*) from public.%I where %I = $1', v_table,
+      case v_table when 'events' then 'id' else 'event_id' end) into v_count using p_event_id;
+    v_result := v_result || v_count;
+  end loop;
+  return v_result;
+end
+$$;
+
+do $test$
+declare
+  a constant uuid := '00000000-0000-4000-8000-0000000000a1';
+  b constant uuid := '00000000-0000-4000-8000-0000000000b1';
+  v_sql constant text := 'select public.delete_ended_event(%L)';
+  v_status text;
+  v_event uuid;
+  v_kept uuid;
+  v_due uuid;
+  v_command text;
+begin
+  v_kept := pg_temp.add_full_event(a, '残る案件', 'ended', -10, 1);
+  perform pg_temp.expect('関連データがすべてそろっている', pg_temp.count_rows_of(v_kept), repeat('1', 11));
+
+  -- 進行中の案件は、状態によらず削除できない。
+  foreach v_status in array array['preparing', 'collecting', 'adjusting', 'confirmed'] loop
+    v_event := pg_temp.add_full_event(a, '進行中', v_status, -10, null);
+    perform pg_temp.expect('終了前の手動削除 ' || v_status,
+      pg_temp.error_as('authenticated', a, format(v_sql, v_event)), 'invalid_status');
+    perform pg_temp.expect('終了前の案件は残る ' || v_status, pg_temp.count_rows_of(v_event), repeat('1', 11));
+  end loop;
+
+  -- 他人の案件・存在しない案件は区別しない。未ログイン・保護者用の権限では実行できない。
+  perform pg_temp.expect('他人の案件の手動削除',
+    pg_temp.error_as('authenticated', b, format(v_sql, v_kept)), 'not_found');
+  perform pg_temp.expect('存在しない案件の手動削除',
+    pg_temp.error_as('authenticated', a, format(v_sql, gen_random_uuid())), 'not_found');
+  foreach v_status in array array['anon', 'service_role'] loop
+    perform pg_temp.expect('手動削除の権限 ' || v_status,
+      pg_temp.error_as(v_status, a, format(v_sql, v_kept)), 'permission_denied');
+  end loop;
+  perform pg_temp.expect('拒否された案件は残る', pg_temp.count_rows_of(v_kept), repeat('1', 11));
+
+  -- 終了・中止した案件と、自動終了の期限を過ぎた案件（定期実行の前）は削除でき、関連データも残らない。
+  foreach v_event in array array[
+    pg_temp.add_full_event(a, '終了済み', 'ended', -10, 1),
+    pg_temp.add_full_event(a, '自動終了の期限切れ', 'confirmed', 1, null)
+  ] loop
+    perform pg_temp.run_as('authenticated', a, format(v_sql, v_event));
+    perform pg_temp.expect('手動削除で何も残らない', pg_temp.count_rows_of(v_event), repeat('0', 11));
+    perform pg_temp.expect('2回目の手動削除',
+      pg_temp.error_as('authenticated', a, format(v_sql, v_event)), 'not_found');
+  end loop;
+  perform pg_temp.expect('ほかの案件は残る', pg_temp.count_rows_of(v_kept), repeat('1', 11));
+
+  -- 自動削除の期限を過ぎた案件は、見えないものとして扱う（削除は定期実行が行う）。
+  v_due := pg_temp.add_full_event(a, '削除期限切れ', 'ended', -10, 31);
+  perform pg_temp.expect('削除期限後の手動削除',
+    pg_temp.error_as('authenticated', a, format(v_sql, v_due)), 'not_found');
+
+  -- 自動処理が対象を選んでから処理するまでの間に、手動で削除された場合。
+  -- 削除期限切れの案件の自動削除をきっかけに、処理待ちの案件を手動削除して再現する。
+  v_event := pg_temp.add_full_event(a, '先に手動削除される', 'confirmed', 1, null);
+  create temporary table raced (id uuid, done boolean default false) on commit drop;
+  insert into raced (id) values (v_event);
+  create function pg_temp.delete_meanwhile() returns trigger language plpgsql as $race$
+  begin
+    if old.title = '削除期限切れ' then
+      delete from public.events e using raced r where e.id = r.id and e.status = 'confirmed';
+      update raced set done = found;
+    end if;
+    return old;
+  end
+  $race$;
+  create trigger delete_meanwhile before delete on public.events
+    for each row execute function pg_temp.delete_meanwhile();
+  select j.command into v_command from cron.job j where j.jobname = 'daily-maintenance';
+  perform pg_temp.assert_safe_to_test();
+  execute v_command;
+  drop trigger delete_meanwhile on public.events;
+  perform pg_temp.expect('自動処理の途中で手動削除された', (select r.done::text from raced r), 'true');
+  perform pg_temp.expect('どちらの案件も残らない',
+    pg_temp.count_rows_of(v_event) || pg_temp.count_rows_of(v_due), repeat('0', 22));
+  perform pg_temp.expect('自動処理の後も、ほかの案件は残る', pg_temp.count_rows_of(v_kept), repeat('1', 11));
 end
 $test$;
 

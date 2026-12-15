@@ -205,6 +205,7 @@ test("別の施設の管理者は、案件を見ることも変えることも�
         b.rpc("add_children", { p_event_id: eventId, p_names: ["x"] }),
         b.rpc("start_collecting", { p_event_id: eventId }),
         b.rpc("delete_event", { p_event_id: eventId }),
+        b.rpc("delete_ended_event", { p_event_id: eventId }),
         b.rpc("issue_access_links", { p_event_id: eventId, p_links: [link] }),
         b.rpc("set_guide_template", {
           p_event_id: eventId,
@@ -218,6 +219,13 @@ test("別の施設の管理者は、案件を見ることも変えることも�
       for (const { error } of await Promise.all(attempts)) {
         expect(error?.message).toBe("not_found");
       }
+    });
+
+    await test.step("自分の案件でも、終了する前は手動削除できない", async () => {
+      const { error } = await a.rpc("delete_ended_event", {
+        p_event_id: eventId,
+      });
+      expect(error?.message).toBe("invalid_status");
     });
 
     await test.step("個別URLは、自分の案件の対象の園児にだけ発行できる", async () => {
