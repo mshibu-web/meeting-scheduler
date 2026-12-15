@@ -9,6 +9,7 @@
 | 型・Lint・整形・単体テスト | `npm run check`                                          | 成功（433件）                                                                                                |
 | 本番ビルド                 | `npm run build`                                          | 成功                                                                                                         |
 | スクリプトのテスト         | `node --test scripts/`                                   | 成功（51件）                                                                                                 |
+| CI                         | GitHub Actions（`.github/workflows/ci.yml`）             | 成功（2026年12月16日、49秒）                                                                                 |
 | SQLテスト                  | `database.test.sql`・`parity.test.sql`（PC内と開発用DB） | 成功                                                                                                         |
 | 同時実行                   | `scripts/dev-concurrency.mjs`（開発用DB）                | 成功（4通り）                                                                                                |
 | E2E                        | `npm run test:e2e`（Chromium。PC・スマホの画面幅）       | 成功136件・失敗0件・対象外82件（PC・スマホの片方だけで行うテストなど）。その後に加えた E18 の1件も単独で成功 |
@@ -148,7 +149,6 @@
 - 読み上げソフトでの操作
 - 本番環境での応答の速さ（今回の計測は、PC内の開発サーバー）
 - Vercelの公開保護（Deployment Protection）と回数制限が、**無料プランで、追加費用なしに、実際に働くこと**（[deployment.md](deployment.md) 段階3の表で確認する）
-- GitHub ActionsでのCIの実行（同じ内容は、PC内のきれいな複製で成功）
 - READMEの初期設定の手順（新しい空のプロジェクトへのマイグレーションの適用を含む）
 - 公開用DBの設定（新規登録の無効化、定期実行の登録、テスト用の関数がないこと）
 
