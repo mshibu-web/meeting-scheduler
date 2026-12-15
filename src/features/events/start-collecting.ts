@@ -26,6 +26,8 @@ export function getStartBlockers(
   if (hasReached(answerDeadline, now)) {
     blockers.push("回答締切を過ぎています。回答締切を変更してください。");
   }
+  // 保存の時点で「必須回答数 ≤ 希望時間帯の数 ≤ 面談枠の数」を確かめるため、通常は起きない。
+  // DB関数 start_collecting と条件をそろえる安全策として残す。
   if (slotCount < requiredChoices) {
     blockers.push(
       `面談枠（${slotCount}枠）が、必須の希望数（${requiredChoices}件）より少なくなっています。実施日や時間帯を追加してください。`,

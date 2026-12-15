@@ -61,6 +61,8 @@ export const eventSettingsSchema = z.object({
     ),
   meetingMinutes: wholeNumber("面談時間"),
   bufferMinutes: wholeNumber("準備時間"),
+  /** 希望時間帯の単位（30分・60分）。選べる値かどうかは validate-settings.ts で調べる */
+  windowMinutes: wholeNumber("希望時間帯の単位"),
   maxChoices: choiceCount("最大回答数"),
   requiredChoices: choiceCount("必須回答数"),
   days: z

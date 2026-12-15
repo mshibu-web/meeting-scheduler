@@ -82,7 +82,7 @@ function ChildStatus({
   scheduleChildren: readonly ScheduleChild[];
   slotById: ReadonlyMap<string, ScheduleSlot>;
 }) {
-  const reason = getAttentionReason(child, scheduleChildren);
+  const reason = getAttentionReason(child, scheduleChildren, slotById.values());
   if (reason) {
     return (
       <span className="font-bold text-warning">

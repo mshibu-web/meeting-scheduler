@@ -16,6 +16,7 @@ import type { SettingsErrors } from "../validate-settings";
 import type { Day } from "./day-fields";
 import { MeetingDaysFields } from "./meeting-days-fields";
 import { MeetingPeriodFields } from "./meeting-period-fields";
+import { WindowMinutesField } from "./window-minutes-field";
 import type { FeedbackState } from "@/components/ui/use-feedback";
 import type { FeedbackTarget } from "./feedback-target";
 import type { MeetingPeriodState } from "./use-meeting-period";
@@ -43,11 +44,15 @@ export function ScheduleFields({
 }: ScheduleFieldsProps) {
   const { days } = settings;
 
-  function changeMinutes(name: "meetingMinutes" | "bufferMinutes") {
-    return ({ target }: { target: { value: string } }) => {
-      const changed = { ...settings, [name]: target.value };
+  function changeMinutes(
+    name: "meetingMinutes" | "bufferMinutes" | "windowMinutes",
+  ) {
+    return (value: string) => {
+      const changed = { ...settings, [name]: value };
       onChange(changed);
-      showFeedback("minutes", getMinutesFeedback(changed), { isTyping: true });
+      showFeedback("minutes", getMinutesFeedback(changed), {
+        isTyping: name !== "windowMinutes",
+      });
     };
   }
 
@@ -92,7 +97,9 @@ export function ScheduleFields({
           required
           value={settings.meetingMinutes}
           error={errors.meetingMinutes}
-          onChange={changeMinutes("meetingMinutes")}
+          onChange={(event) =>
+            changeMinutes("meetingMinutes")(event.target.value)
+          }
         />
         <TextField
           label="面談と面談の間の準備時間（分）"
@@ -103,11 +110,18 @@ export function ScheduleFields({
           required
           value={settings.bufferMinutes}
           error={errors.bufferMinutes}
-          onChange={changeMinutes("bufferMinutes")}
+          onChange={(event) =>
+            changeMinutes("bufferMinutes")(event.target.value)
+          }
         />
       </FieldRow>
+      <WindowMinutesField
+        value={settings.windowMinutes}
+        error={errors.windowMinutes}
+        onChange={changeMinutes("windowMinutes")}
+      />
       <StatusLine message={feedbackOf("minutes")}>
-        変更すると、すべての日の面談枠に反映されます。
+        変更すると、すべての日の希望時間帯と面談枠に反映されます。
       </StatusLine>
       <MeetingPeriodFields
         ref={periodRef}

@@ -78,7 +78,7 @@ export async function getEvent(id: string, now: Date): Promise<EventDetail> {
     .from("events")
     .select(
       `id, title, class_name, status, answer_deadline, ended_at, auto_end_at,
-       planned_child_count, meeting_minutes, buffer_minutes, max_choices,
+       planned_child_count, meeting_minutes, buffer_minutes, choice_window_minutes, max_choices,
        required_choices, children(is_excluded), slots(count),
        event_days(date, start_time, end_time, event_breaks(start_time, end_time))`,
     )
@@ -104,6 +104,7 @@ export async function getEvent(id: string, now: Date): Promise<EventDetail> {
       answerDeadline: toJstDateTime(new Date(event.answer_deadline)),
       meetingMinutes: String(event.meeting_minutes),
       bufferMinutes: String(event.buffer_minutes),
+      windowMinutes: String(event.choice_window_minutes),
       maxChoices: String(event.max_choices),
       requiredChoices: String(event.required_choices),
       days: event.event_days.map((day) => ({

@@ -4,6 +4,7 @@ import { requireAdmin } from "@/features/auth/queries";
 import { createEvent } from "@/features/events/actions";
 import { EventSettingsForm } from "@/features/events/components/event-settings-form";
 import type { EventSettingsInput } from "@/features/events/schema";
+import { DEFAULT_WINDOW_MINUTES } from "@/domain/slots/settings";
 
 export const metadata: Metadata = { title: "新しい面談案件" };
 
@@ -15,6 +16,7 @@ const INITIAL_SETTINGS: EventSettingsInput = {
   answerDeadline: "",
   meetingMinutes: "15",
   bufferMinutes: "5",
+  windowMinutes: String(DEFAULT_WINDOW_MINUTES),
   maxChoices: "5",
   requiredChoices: "3",
   days: [],

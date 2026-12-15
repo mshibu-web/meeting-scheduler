@@ -1,8 +1,9 @@
 import { hasReached, isValidAnswerDeadline } from "@/domain/datetime/expiry";
 import { fromJst, isValidDate, isValidTime } from "@/domain/datetime/jst";
-import { generateSlots, type Slot } from "@/domain/slots/generate";
+import { generateWindows, type ChoiceWindow } from "@/domain/slots/generate";
 import {
   findSlotSettingsErrors,
+  hasEnoughWindows,
   isBlankRange,
   isTimeUnit,
   toMinutes,
@@ -17,7 +18,8 @@ export type SettingsErrors = Record<string, string>;
 export type ValidEventSettings = {
   settings: EventSettings;
   answerDeadline: Date;
-  slots: Slot[];
+  /** 希望時間帯と、その中の面談枠 */
+  windows: ChoiceWindow[];
 };
 
 const SLOT_ERROR_MESSAGES: Record<SlotSettingsErrorCode, string> = {
@@ -29,9 +31,12 @@ const SLOT_ERROR_MESSAGES: Record<SlotSettingsErrorCode, string> = {
   "missing-time": "時刻を選んでください。",
   "invalid-time": "時刻を5分単位で入力してください。",
   "end-not-after-start": "終了時刻は、開始時刻より後にしてください。",
+  "invalid-window-minutes": "希望時間帯の単位は、30分か60分を選んでください。",
+  "window-shorter-than-meeting":
+    "希望時間帯の単位は、面談時間以上にしてください（面談は時間帯の中に収めます）。",
 };
 
-/** 面談設定の入力内容を調べ、正しければ面談枠を作って返す。 */
+/** 面談設定の入力内容を調べ、正しければ希望時間帯と面談枠を作って返す。 */
 export function validateEventSettings(
   input: unknown,
   now: Date,
@@ -68,7 +73,8 @@ export function validateEventSettings(
     ...day,
     breaks: day.breaks.filter((range) => !isBlankRange(range)),
   }));
-  const slots = generateSlots({ ...settings, days });
+  const windows = generateWindows({ ...settings, days });
+  const slots = windows.flatMap((window) => window.slots);
   if (slots.length === 0) {
     errors.days =
       "この設定では面談枠が1つもできません。時間を見直してください。";
@@ -77,9 +83,13 @@ export function validateEventSettings(
   } else if (!isValidAnswerDeadline(answerDeadline, slots[0].startsAt)) {
     errors.answerDeadline = "回答締切は、最初の面談枠より前にしてください。";
   }
+  if (!hasEnoughWindows(windows.length, settings.requiredChoices)) {
+    // 保護者が必須の数だけ時間帯を選べないため、保存しない（DBでも同じ判定をする）。
+    errors.requiredChoices = `必須回答数は、希望時間帯の数（${windows.length}）以下にしてください。`;
+  }
   if (Object.keys(errors).length > 0) return { errors };
 
-  return { settings: { ...settings, days }, answerDeadline, slots };
+  return { settings: { ...settings, days }, answerDeadline, windows };
 }
 
 function isOnBlankBreak(
@@ -98,6 +108,11 @@ function toPath({
 }: SlotSettingsError): string {
   if (code === "invalid-meeting-minutes") return "meetingMinutes";
   if (code === "invalid-buffer-minutes") return "bufferMinutes";
+  if (
+    code === "invalid-window-minutes" ||
+    code === "window-shorter-than-meeting"
+  )
+    return "windowMinutes";
   const range = breakIndex === undefined ? "" : `.breaks.${breakIndex}`;
   return `days.${dayIndex}${range}.${field ?? "date"}`;
 }

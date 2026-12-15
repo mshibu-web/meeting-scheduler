@@ -2,7 +2,7 @@ import { describe, expect, test } from "vitest";
 import {
   countRemainingRequired,
   countSelectableChoices,
-  parseSlotIds,
+  parseWindowIds,
   toggleChoice,
 } from "./choices";
 
@@ -55,36 +55,36 @@ describe("countSelectableChoices", () => {
   });
 });
 
-describe("parseSlotIds（E04〜E06）", () => {
+describe("parseWindowIds（E04〜E06）", () => {
   const ids = [
     "11111111-1111-4111-8111-111111111111",
     "22222222-2222-4222-8222-222222222222",
     "33333333-3333-4333-8333-333333333333",
   ];
-  const rule = { selectableSlotIds: ids, requiredChoices: 1, maxChoices: 2 };
+  const rule = { selectableWindowIds: ids, requiredChoices: 1, maxChoices: 2 };
 
   test("必須〜最大の件数で、重複がなく、案件の枠だけなら、順序を保って受け付ける", () => {
-    expect(parseSlotIds([ids[1]], rule)).toEqual([ids[1]]);
-    expect(parseSlotIds([ids[2], ids[0]], rule)).toEqual([ids[2], ids[0]]);
+    expect(parseWindowIds([ids[1]], rule)).toEqual([ids[1]]);
+    expect(parseWindowIds([ids[2], ids[0]], rule)).toEqual([ids[2], ids[0]]);
   });
 
   test("件数が必須に満たない・最大を超える場合は拒否する", () => {
-    expect(parseSlotIds([], rule)).toBeNull();
-    expect(parseSlotIds(ids, rule)).toBeNull();
+    expect(parseWindowIds([], rule)).toBeNull();
+    expect(parseWindowIds(ids, rule)).toBeNull();
   });
 
   test("同じ枠の重複は拒否する", () => {
-    expect(parseSlotIds([ids[0], ids[0]], rule)).toBeNull();
+    expect(parseWindowIds([ids[0], ids[0]], rule)).toBeNull();
   });
 
   test("案件の枠でないIDや、IDの形でない値は拒否する", () => {
     const other = "44444444-4444-4444-8444-444444444444";
-    expect(parseSlotIds([other], rule)).toBeNull();
-    expect(parseSlotIds(["not-a-uuid"], rule)).toBeNull();
+    expect(parseWindowIds([other], rule)).toBeNull();
+    expect(parseWindowIds(["not-a-uuid"], rule)).toBeNull();
     expect(
-      parseSlotIds("11111111-1111-4111-8111-111111111111", rule),
+      parseWindowIds("11111111-1111-4111-8111-111111111111", rule),
     ).toBeNull();
-    expect(parseSlotIds(null, rule)).toBeNull();
-    expect(parseSlotIds([1], rule)).toBeNull();
+    expect(parseWindowIds(null, rule)).toBeNull();
+    expect(parseWindowIds([1], rule)).toBeNull();
   });
 });

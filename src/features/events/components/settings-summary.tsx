@@ -1,4 +1,9 @@
-import { countSlots, type TimelineItem } from "@/domain/slots/timeline";
+import {
+  countSlots,
+  countWindows,
+  type TimelineItem,
+} from "@/domain/slots/timeline";
+import { hasEnoughWindows } from "@/domain/slots/settings";
 import { getNeededSlotCount } from "../headcount";
 import { SlotShortageNotice } from "./slot-shortage-notice";
 
@@ -9,17 +14,23 @@ type SettingsSummaryProps = {
   plannedChildCount: number | null;
   childCount: number;
   requiredChoices: number;
+  maxChoices: number;
 };
 
-/** 対象人数と面談枠の数、足りているかのまとめ。PCでは画面の右に固定する。 */
+/** 対象人数と、希望時間帯・面談枠の数、足りているかのまとめ。PCでは画面の右に固定する。 */
 export function SettingsSummary({
   timelines,
   plannedChildCount,
   childCount,
   requiredChoices,
+  maxChoices,
 }: SettingsSummaryProps) {
   const slotCount = timelines.reduce(
     (sum, items) => sum + (items ? countSlots(items) : 0),
+    0,
+  );
+  const windowCount = timelines.reduce(
+    (sum, items) => sum + (items ? countWindows(items) : 0),
     0,
   );
   const neededCount = getNeededSlotCount(plannedChildCount, childCount);
@@ -44,6 +55,10 @@ export function SettingsSummary({
               </dd>
             </>
           )}
+          <dt>希望時間帯</dt>
+          <dd className="text-right">
+            <BigNumber>{windowCount}</BigNumber>個
+          </dd>
           <dt>面談枠</dt>
           <dd className="text-right text-primary">
             <BigNumber>{slotCount}</BigNumber>枠
@@ -51,7 +66,7 @@ export function SettingsSummary({
         </dl>
         {timelines.length === 0 ? (
           <p className="text-sm text-muted">
-            面談期間を実施日に反映すると、面談枠の数が表示されます。
+            面談期間を実施日に反映すると、希望時間帯と面談枠の数が表示されます。
           </p>
         ) : timelines.includes(null) ? (
           <p className="text-sm">
@@ -75,15 +90,46 @@ export function SettingsSummary({
             </p>
           </div>
         )}
-        {slotCount > 0 && slotCount < requiredChoices && (
-          <p className="font-bold text-danger">
-            <span aria-hidden="true">⚠ </span>
-            面談枠が必須回答数より少ないため、このままでは回答の受付を始められません。
-          </p>
-        )}
+        <ChoiceLimitNotice
+          windowCount={windowCount}
+          requiredChoices={requiredChoices}
+          maxChoices={maxChoices}
+        />
       </div>
     </section>
   );
+}
+
+/** 希望時間帯の数と、回答数の設定が合っているか。 */
+function ChoiceLimitNotice({
+  windowCount,
+  requiredChoices,
+  maxChoices,
+}: {
+  windowCount: number;
+  requiredChoices: number;
+  maxChoices: number;
+}) {
+  if (windowCount === 0) return null;
+  if (!hasEnoughWindows(windowCount, requiredChoices)) {
+    return (
+      <p className="font-bold text-danger">
+        <span aria-hidden="true">⚠ </span>
+        希望時間帯が必須回答数（{requiredChoices}
+        件）より少ないため、保存できません。必須回答数を減らすか、実施日や時間を追加してください。
+      </p>
+    );
+  }
+  if (windowCount < maxChoices) {
+    return (
+      <p className="text-sm">
+        <span aria-hidden="true">ℹ </span>
+        希望時間帯が{windowCount}
+        個のため、保護者が選べる希望は最大{windowCount}件になります。
+      </p>
+    );
+  }
+  return null;
 }
 
 function BigNumber({ children }: { children: number | string }) {

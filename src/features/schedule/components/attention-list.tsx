@@ -20,7 +20,7 @@ type AttentionListProps = {
 };
 
 /**
- * 要個別調整の園児（未回答の園児と、希望日時に入れなかった園児）。
+ * 要個別調整の園児（未回答の園児と、希望した時間帯に入れなかった園児）。
  * 日程の上に表示し、理由・回答の内容を確かめて、そこから日時を割り当てられるようにする。
  */
 export function AttentionList({
@@ -31,7 +31,11 @@ export function AttentionList({
   drag,
 }: AttentionListProps) {
   const targets = scheduleChildren.flatMap((child) => {
-    const reason = getAttentionReason(child, scheduleChildren);
+    const reason = getAttentionReason(
+      child,
+      scheduleChildren,
+      slotById.values(),
+    );
     return reason ? [{ child, reason }] : [];
   });
   if (targets.length === 0) return null;

@@ -76,6 +76,19 @@ rm -rf "$WORK"
 
 PGliteで成功した後、マイグレーションを適用したときに行う。**適用とテストの実行には事前承認が必要**。
 
+開発用DBには、E2Eテストの後始末用の関数 `delete_test_event`（[test-cleanup.md](test-cleanup.md)）が設置されている。設置中は `database.test.sql` の「実行できる関数」の照合が失敗するため、**撤去 → テスト → 設置し直し → 削除用関数のテスト** の順に行う。承認を求めるときは、撤去と設置し直しも含めて1つの手順として示す。
+
+| 順番 | 内容                                 | コマンド                                         |
+| ---- | ------------------------------------ | ------------------------------------------------ |
+| 1    | 実行前の確認（下記）                 | 読み取りのみ                                     |
+| 2    | 削除用関数の撤去（設置中の場合）     | `node scripts/dev-cleanup.mjs uninstall --apply` |
+| 3    | テストの実行（下記）                 |                                                  |
+| 4    | 削除用関数の設置し直し               | `node scripts/dev-cleanup.mjs install --apply`   |
+| 5    | 削除用関数のテスト（最後に取り消す） | `node scripts/dev-cleanup.mjs test --apply`      |
+| 6    | 実行後の確認（下記）                 | 読み取りのみ                                     |
+
+撤去は、テスト案件が残っていると中止される。先にテスト案件を片付けておく（面談案件が0件であることは、テストの条件でもある）。
+
 ### 1. 実行前の確認
 
 次のすべてを満たさなければ実行しない。
@@ -85,10 +98,10 @@ PGliteで成功した後、マイグレーションを適用したときに行�
 
 ```bash
 cd C:/dev/meeting-scheduler
-npx supabase db query --remote --read-only "select (select count(*) from public.events) as events, (select count(*) from auth.users) as users"
+npx supabase db query --remote --read-only "select (select count(*) from public.events) as events, (select count(*) from auth.users) as users, to_regprocedure('public.delete_test_event(uuid,text)') is not null as cleanup_installed"
 ```
 
-`users`（管理者のアカウント数）を控えておく。
+`users`（管理者のアカウント数）を控えておく。`cleanup_installed` が `true` なら、削除用関数が設置中のため、テストの前に撤去する。
 
 ### 2. テストの実行
 
@@ -109,7 +122,7 @@ rm -rf "$WORK"
 
 ### 3. 実行後の確認
 
-1のコマンドをもう一度実行し、`events` が0件、`users` が控えた数と同じであることを確かめる。
+1のコマンドをもう一度実行し、`events` が0件、`users` が控えた数と同じで、`cleanup_installed` が `true`（設置し直した）であることを確かめる。
 
 パスワード、接続URL、APIキーを、コマンドや記録に書かない。
 

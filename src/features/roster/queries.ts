@@ -17,7 +17,7 @@ export type RosterChild = {
   isExcluded: boolean;
   linkState: LinkState;
   hasResponded: boolean;
-  /** 回答した希望日時（第1希望から順。未回答なら空） */
+  /** 回答した希望時間帯（第1希望から順。未回答なら空） */
   choices: { startsAt: Date; endsAt: Date }[];
 };
 
@@ -45,7 +45,7 @@ export async function getRoster(eventId: string, now: Date): Promise<Roster> {
       `id, title, status, answer_deadline, guide_template, ended_at, auto_end_at, planned_child_count, slots(count),
        children(id, name, is_excluded,
          access_links(distributed_at, revoked_at),
-         responses(child_id, response_choices(rank, slots(starts_at, ends_at))))`,
+         responses(child_id, response_choices(rank, choice_windows(starts_at, ends_at))))`,
     )
     .eq("id", eventId)
     .order("registration_order", { referencedTable: "children" })
@@ -81,7 +81,7 @@ function toLinkState(
 }
 
 /**
- * 回答（園児ごとに1件まで）の希望日時を、第1希望から順に並べる。
+ * 回答（園児ごとに1件まで）の希望時間帯を、第1希望から順に並べる。
  * 自動生成の型は配列としているが、DBの一意制約により実際は1件か null で返るため、形を確かめて読む。
  */
 const responseSchema = z
@@ -89,7 +89,10 @@ const responseSchema = z
     response_choices: z.array(
       z.object({
         rank: z.number(),
-        slots: z.object({ starts_at: z.string(), ends_at: z.string() }),
+        choice_windows: z.object({
+          starts_at: z.string(),
+          ends_at: z.string(),
+        }),
       }),
     ),
   })
@@ -99,8 +102,8 @@ function toChoices(response: unknown): RosterChild["choices"] {
   const parsed = responseSchema.parse(response);
   return (parsed?.response_choices ?? [])
     .toSorted((a, b) => a.rank - b.rank)
-    .map(({ slots }) => ({
-      startsAt: new Date(slots.starts_at),
-      endsAt: new Date(slots.ends_at),
+    .map(({ choice_windows: window }) => ({
+      startsAt: new Date(window.starts_at),
+      endsAt: new Date(window.ends_at),
     }));
 }

@@ -39,7 +39,7 @@ test("期間の延長・短縮・再反映で、残る日の設定を保った�
   await monday.getByRole("button", { name: "除外時間を追加" }).click();
   await selectTime(monday, "除外時間1の開始", "14:15");
   await selectTime(monday, "除外時間1の終了", "14:30");
-  const customized = ["14:00", "除外 14:15〜14:30", "14:30"];
+  const customized = ["14:00", "14:30", "除外 14:15〜14:30"];
   await expect(getTimeline(monday)).toHaveText(customized);
 
   // 延長：前後に増え、設定した日はそのまま。確認は出ない

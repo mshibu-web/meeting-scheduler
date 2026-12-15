@@ -2,16 +2,23 @@ import { sortByLottery } from "./lottery";
 import { findMinCostMatching, type Candidate } from "./matching";
 
 /** 結果が変わる改修をしたら増やす。過去の結果を、どの計算方法で出したか分かるようにする。 */
-export const ALGORITHM_VERSION = 2;
+export const ALGORITHM_VERSION = 3;
 // 版の記録：1＝人数 → 希望順位の合計 → 抽選。2＝希望順位の合計と抽選の間に「回答した希望の件数」を加えた。
+// 3＝希望を面談枠ではなく希望時間帯（面談枠の集まり）で受け取る。優先の順は2と同じ。
 
-/** 回答済みで対象外ではない園児の希望。slotIds は第1希望から順に並べる。 */
-export type ChildPreference = { childId: string; slotIds: readonly string[] };
+/**
+ * 回答済みで対象外ではない園児の希望。choices は第1希望から順に並べ、
+ * 1つの希望は、その希望時間帯に収まる面談枠のID（どの枠も同じ希望順位として扱う）。
+ */
+export type ChildPreference = {
+  childId: string;
+  choices: readonly (readonly string[])[];
+};
 
 export type Assignment = {
   childId: string;
   slotId: string;
-  /** 何番目の希望か（第1希望＝1） */
+  /** 何番目の希望か（第1希望＝1。枠が属する希望時間帯の順位） */
   choiceRank: number;
 };
 
@@ -34,17 +41,20 @@ export function solveSchedule(
   assertValidInput(preferences, seed);
 
   const children = sortByLottery(preferences, seed);
-  const slotIds = [...new Set(children.flatMap((child) => child.slotIds))];
+  const slotIds = [
+    ...new Set(children.flatMap((child) => child.choices.flat())),
+  ];
   const matching = findMinCostMatching(buildCandidates(children, slotIds));
 
   const assignments: Assignment[] = [];
   const unassignedChildIds: string[] = [];
-  children.forEach(({ childId, slotIds: choices }, index) => {
+  children.forEach(({ childId, choices }, index) => {
     const slotId = slotIds.at(matching[index]);
     if (slotId === undefined) {
       unassignedChildIds.push(childId);
     } else {
-      const choiceRank = choices.indexOf(slotId) + 1;
+      const choiceRank =
+        choices.findIndex((group) => group.includes(slotId)) + 1;
       assignments.push({ childId, slotId, choiceRank });
     }
   });
@@ -74,7 +84,7 @@ function buildCandidates(
   slotIds: readonly string[],
 ): Candidate[][] {
   const slotIndexes = new Map(slotIds.map((slotId, index) => [slotId, index]));
-  const maxChoices = Math.max(0, ...children.map((c) => c.slotIds.length));
+  const maxChoices = Math.max(0, ...children.map((c) => c.choices.length));
 
   // くじの差は「1人1桁」の数で表す。くじが先の人ほど上の桁になる。
   const base = BigInt(maxChoices + 1);
@@ -86,17 +96,20 @@ function buildCandidates(
 
   return children.map((child, childIndex) => {
     const digitUnit = base ** BigInt(children.length - 1 - childIndex);
-    const choices = child.slotIds.map((slotId, choiceIndex) => ({
-      right: slotIndexes.get(slotId)!,
-      cost:
-        rankUnit * BigInt(choiceIndex + 1) + digitUnit * BigInt(choiceIndex),
-    }));
+    // 同じ希望時間帯の枠は、どれも同じコスト（同じ希望順位）にする。
+    const choices = child.choices.flatMap((group, choiceIndex) =>
+      group.map((slotId) => ({
+        right: slotIndexes.get(slotId)!,
+        cost:
+          rankUnit * BigInt(choiceIndex + 1) + digitUnit * BigInt(choiceIndex),
+      })),
+    );
     // 「割り当てなし」は、1人に1つずつ用意した架空の枠として扱う。
     const unassigned = {
       right: slotIds.length + childIndex,
       cost:
         unassignedUnit +
-        choiceCountUnit * BigInt(child.slotIds.length) +
+        choiceCountUnit * BigInt(child.choices.length) +
         digitUnit * BigInt(maxChoices),
     };
     return [...choices, unassigned];
@@ -111,8 +124,11 @@ function assertValidInput(
   if (hasDuplicate(preferences.map(({ childId }) => childId))) {
     throw new Error("同じ園児が重複しています。");
   }
-  if (preferences.some(({ slotIds }) => hasDuplicate(slotIds))) {
+  if (preferences.some(({ choices }) => hasDuplicate(choices.flat()))) {
     throw new Error("同じ枠を複数の希望に選んでいる園児がいます。");
+  }
+  if (preferences.some(({ choices }) => choices.some((g) => g.length === 0))) {
+    throw new Error("面談枠のない希望があります。");
   }
 }
 

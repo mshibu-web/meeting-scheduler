@@ -1,7 +1,7 @@
 import { formatSlot } from "@/lib/format";
 import type { RosterChild } from "../queries";
 
-/** 管理者が確認する、1人分の希望日時（第1希望から順）。 */
+/** 管理者が確認する、1人分の希望時間帯（第1希望から順）。 */
 export function AnswerChoices({
   id,
   child,
@@ -12,7 +12,7 @@ export function AnswerChoices({
   return (
     <ol
       id={id}
-      aria-label={`「${child.name}」の希望日時`}
+      aria-label={`「${child.name}」の希望時間帯`}
       className="flex flex-col gap-1 text-sm"
     >
       {child.choices.map((choice, index) => (

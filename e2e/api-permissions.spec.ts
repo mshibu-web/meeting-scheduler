@@ -12,6 +12,7 @@ const TABLES = [
   "events",
   "event_days",
   "event_breaks",
+  "choice_windows",
   "slots",
   "children",
   "responses",
@@ -26,15 +27,22 @@ const SETTINGS = {
   answer_deadline: "2099-01-12T17:00:00+09:00",
   meeting_minutes: 15,
   buffer_minutes: 5,
+  choice_window_minutes: 60,
   max_choices: 2,
   required_choices: 1,
   days: [
     { date: "2099-01-18", start_time: "14:00", end_time: "15:00", breaks: [] },
   ],
-  slots: [
+  windows: [
     {
       starts_at: "2099-01-18T14:00:00+09:00",
-      ends_at: "2099-01-18T14:15:00+09:00",
+      ends_at: "2099-01-18T15:00:00+09:00",
+      slots: [
+        {
+          starts_at: "2099-01-18T14:00:00+09:00",
+          ends_at: "2099-01-18T14:15:00+09:00",
+        },
+      ],
     },
   ],
 };

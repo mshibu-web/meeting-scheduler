@@ -10,7 +10,8 @@ import {
   isValidAnswerDeadline,
 } from "./datetime/expiry";
 import { fromJst } from "./datetime/jst";
-import { findSlotSettingsErrors } from "./slots/settings";
+import { generateWindows } from "./slots/generate";
+import { findSlotSettingsErrors, hasEnoughWindows } from "./slots/settings";
 
 /**
  * DB側のテスト（supabase/tests/parity.test.sql）に書かれた例を、アプリ側の関数にも通す。
@@ -29,8 +30,17 @@ type Cases = {
   settings: {
     meeting: number;
     buffer: number;
+    /** 希望時間帯の単位。省略した例は60分（DB側も同じ） */
+    window?: number;
     days: [string, string, string][];
     breaks: [string, string][];
+    expected: boolean;
+  }[];
+  /** 必須回答数と希望時間帯の数（面談15分・準備5分、除外時間なし） */
+  requiredChoices: {
+    window: number;
+    days: [string, string, string][];
+    required: number;
     expected: boolean;
   }[];
 };
@@ -99,10 +109,11 @@ describe("アプリ側とDB側の判定の一致", () => {
 
   test.each(cases.settings)(
     "枠の設定：面談$meeting分・準備$buffer分・$days・除外$breaks",
-    ({ meeting, buffer, days, breaks, expected }) => {
+    ({ meeting, buffer, window = 60, days, breaks, expected }) => {
       const errors = findSlotSettingsErrors({
         meetingMinutes: meeting,
         bufferMinutes: buffer,
+        windowMinutes: window,
         days: days.map(([date, startTime, endTime]) => ({
           date,
           startTime,
@@ -114,6 +125,24 @@ describe("アプリ側とDB側の判定の一致", () => {
         })),
       });
       expect(errors.length === 0).toBe(expected);
+    },
+  );
+
+  test.each(cases.requiredChoices)(
+    "必須回答数：時間帯$window分・$days・必須$required件",
+    ({ window, days, required, expected }) => {
+      const windows = generateWindows({
+        meetingMinutes: 15,
+        bufferMinutes: 5,
+        windowMinutes: window,
+        days: days.map(([date, startTime, endTime]) => ({
+          date,
+          startTime,
+          endTime,
+          breaks: [],
+        })),
+      });
+      expect(hasEnoughWindows(windows.length, required)).toBe(expected);
     },
   );
 });

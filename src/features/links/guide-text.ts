@@ -18,7 +18,7 @@ export const MAX_GUIDE_TEMPLATE_LENGTH = 1000;
 /** 初期の案内文（requirements.md 3.7 の例）。兄弟姉妹で取り違えないよう、園児名を入れる。 */
 export const DEFAULT_GUIDE_TEMPLATE = [
   "{園児名}さんの{面談名}の日程調整を行います。",
-  "以下の専用URLより、回答期限までに希望日時をご回答ください。",
+  "以下の専用URLより、回答期限までに面談を希望する時間帯をご回答ください。",
   "",
   "回答期限：{回答期限}",
   "回答用URL：{URL}",

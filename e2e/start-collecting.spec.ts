@@ -4,14 +4,13 @@ import { createEvent, getCard, getField } from "./support/event-settings";
 
 // 回答受付の開始（start_collecting）と、受付開始後の面談枠の不足（D3）。画面の確認はPCで行う。
 
-/** 2枠（2099-01-19 14:00〜14:15・14:20〜14:35）の設定。 */
-const TWO_SLOTS = [
-  ["14:00", "14:15"],
-  ["14:20", "14:35"],
-].map(([start, end]) => ({
-  starts_at: `2099-01-19T${start}:00+09:00`,
-  ends_at: `2099-01-19T${end}:00+09:00`,
-}));
+/** 2枠（2099-01-19 14:00〜15:00 を30分単位の時間帯に分け、14:00・14:30 に1枠ずつ）の設定。 */
+const TWO_SLOTS = {
+  choice_window_minutes: 30,
+  days: [
+    { date: "2099-01-19", start_time: "14:00", end_time: "15:00", breaks: [] },
+  ],
+};
 
 const getStartSection = (page: Page) =>
   page.getByRole("region", { name: "回答受付の開始" });
@@ -26,7 +25,7 @@ test("条件を満たせば、確認して回答の受付を開始でき、開�
   mark,
 }) => {
   const title = `${mark} 受付開始`;
-  const id = await createEvent(admin.client, title, { slots: TWO_SLOTS });
+  const id = await createEvent(admin.client, title, TWO_SLOTS);
   await admin.client.rpc("add_children", {
     p_event_id: id,
     p_names: ["山田 花子", "佐藤 太郎"],
@@ -83,10 +82,9 @@ test("開始できない理由を示し、開始のボタンは出さない", as
   admin,
   mark,
 }) => {
-  // 1枠に対して、園児2人。必須の希望数（2件）にも足りない。
-  const id = await createEvent(admin.client, `${mark} 開始できない`, {
-    required_choices: 2,
-  });
+  // 1枠に対して、園児2人。
+  // （必須の希望数が希望時間帯の数より多い設定は、保存の時点で拒否されるため、ここでは確かめない）
+  const id = await createEvent(admin.client, `${mark} 開始できない`);
   await admin.client.rpc("add_children", {
     p_event_id: id,
     p_names: ["山田 花子", "佐藤 太郎"],
@@ -94,10 +92,7 @@ test("開始できない理由を示し、開始のボタンは出さない", as
   await page.goto(`/admin/${id}/settings`);
   const section = getStartSection(page);
   await expect(section).toContainText("次の理由で、まだ開始できません。");
-  await expect(section.getByRole("listitem")).toHaveText([
-    /必須の希望数（2件）/,
-    /対象外を除く2人/,
-  ]);
+  await expect(section.getByRole("listitem")).toHaveText([/対象外を除く2人/]);
   await expect(section.getByRole("button")).toHaveCount(0);
 
   // 辞退した園児を対象外にすると、園児数の理由は消える。
@@ -112,9 +107,7 @@ test("開始できない理由を示し、開始のボタンは出さない", as
     p_is_excluded: true,
   });
   await page.reload();
-  await expect(section.getByRole("listitem")).toHaveText([
-    /必須の希望数（2件）/,
-  ]);
+  await expect(section.getByRole("listitem")).toHaveCount(0);
 });
 
 test("受付開始後に枠が足りなくなる追加は、登録の前に確かめ、注意と解消の方法を示す", async ({
@@ -123,7 +116,7 @@ test("受付開始後に枠が足りなくなる追加は、登録の前に確�
   mark,
 }) => {
   const title = `${mark} 受付後の追加`;
-  const id = await createEvent(admin.client, title, { slots: TWO_SLOTS });
+  const id = await createEvent(admin.client, title, TWO_SLOTS);
   await admin.client.rpc("add_children", {
     p_event_id: id,
     p_names: ["山田 花子"],

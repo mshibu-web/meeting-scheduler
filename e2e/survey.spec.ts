@@ -58,7 +58,7 @@ test.describe("保護者の個別URL", () => {
     await expect(page.getByText("山田 花子さん")).toBeVisible();
     await expect(page.getByText("2099年1月12日(月) 17:00")).toBeVisible();
     await expect(
-      page.getByRole("heading", { name: "希望日時をお選びください" }),
+      page.getByRole("heading", { name: "希望する時間帯をお選びください" }),
     ).toBeVisible();
 
     // トークンはアドレス欄・画面・履歴に残さない。

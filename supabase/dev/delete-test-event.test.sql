@@ -67,10 +67,12 @@ begin
   v_id := public.create_event(jsonb_build_object(
     'title', p_title, 'class_name', 'テスト組',
     'answer_deadline', '2099-01-12T17:00:00+09:00',
-    'meeting_minutes', 15, 'buffer_minutes', 5, 'max_choices', 1, 'required_choices', 1,
+    'meeting_minutes', 15, 'buffer_minutes', 5, 'choice_window_minutes', 30,
+    'max_choices', 1, 'required_choices', 1,
     'days', '[{"date":"2099-01-19","start_time":"14:00","end_time":"15:00",
                "breaks":[{"start_time":"14:30","end_time":"15:00"}]}]'::jsonb,
-    'slots', '[{"starts_at":"2099-01-19T14:00:00+09:00","ends_at":"2099-01-19T14:15:00+09:00"}]'::jsonb
+    'windows', '[{"starts_at":"2099-01-19T14:00:00+09:00","ends_at":"2099-01-19T14:30:00+09:00",
+      "slots":[{"starts_at":"2099-01-19T14:00:00+09:00","ends_at":"2099-01-19T14:15:00+09:00"}]}]'::jsonb
   ));
   return v_id;
 end
@@ -83,20 +85,21 @@ declare
   v_event uuid := pg_temp.create_event(p_owner, p_title);
   v_child uuid;
   v_slot uuid;
+  v_window uuid;
   v_hash text := encode(sha256(convert_to(v_event::text, 'UTF8')), 'hex');
 begin
   perform public.add_children(v_event, array['テスト園児01']);
   select c.id into v_child from public.children c where c.event_id = v_event;
-  select s.id into v_slot from public.slots s where s.event_id = v_event;
+  select s.id, s.window_id into v_slot, v_window from public.slots s where s.event_id = v_event;
   perform public.issue_access_links(v_event, jsonb_build_array(
     jsonb_build_object('child_id', v_child, 'token_hash', v_hash)));
   perform public.start_collecting(v_event);
-  perform public.submit_response(v_hash, array[v_slot]);
+  perform public.submit_response(v_hash, array[v_window]);
   update public.events e set answer_deadline = '2020-01-01T00:00:00Z' where e.id = v_event;
   perform public.start_adjusting(v_event);
   perform public.save_auto_schedule(
     v_event, (select e.schedule_version from public.events e where e.id = v_event),
-    jsonb_build_array(jsonb_build_object('child_id', v_child, 'slot_id', v_slot)), 1);
+    jsonb_build_array(jsonb_build_object('child_id', v_child, 'slot_id', v_slot)), 3);
   perform public.confirm_schedule(
     v_event, (select e.schedule_version from public.events e where e.id = v_event));
   return v_event;
@@ -252,14 +255,14 @@ begin
     format('delete from public.events where id = %L', v_a)), 'permission_denied');
 
   -- すべて満たすと、その案件と関連データだけが消える。
-  perform pg_temp.expect('削除前の関連データ', pg_temp.count_tables_with(v_a)::text, '9');
+  perform pg_temp.expect('削除前の関連データ', pg_temp.count_tables_with(v_a)::text, '10');
   v_before := pg_temp.fingerprint(v_a);
   perform pg_temp.expect('確定済みの案件の削除', pg_temp.error_as('authenticated', a, format(
     'select public.delete_test_event(%L, %L)', v_a, v_mark)), 'ok');
   perform pg_temp.expect('案件が消える', (select count(*)::text from public.events e where e.id = v_a), '0');
   perform pg_temp.expect('関連データも消える', pg_temp.count_tables_with(v_a)::text, '0');
   perform pg_temp.expect('ほかの案件は変わらない', pg_temp.fingerprint(null), v_before);
-  perform pg_temp.expect('ほかの関連データは残る', pg_temp.count_tables_with(v_c)::text, '9');
+  perform pg_temp.expect('ほかの関連データは残る', pg_temp.count_tables_with(v_c)::text, '10');
   perform pg_temp.expect('2回目', pg_temp.error_as('authenticated', a, format(
     'select public.delete_test_event(%L, %L)', v_a, v_mark)), 'not_found');
 

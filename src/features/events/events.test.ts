@@ -27,8 +27,10 @@ const INPUT: EventSettingsInput = {
   answerDeadline: "2027-01-12T17:00",
   meetingMinutes: "15",
   bufferMinutes: "5",
+  windowMinutes: "60",
   maxChoices: "5",
-  requiredChoices: "3",
+  // 14:00〜15:00 の1日だけでは、60分単位の希望時間帯は1つになる。
+  requiredChoices: "1",
   days: [day("2027-01-18")],
 };
 
@@ -46,7 +48,9 @@ function errorsOf(changes: Parameters<typeof validate>[0]) {
 function slotTimes(changes: Parameters<typeof validate>[0]) {
   const result = validate(changes);
   if ("errors" in result) throw new Error(JSON.stringify(result.errors));
-  return result.slots.map(({ startsAt }) => toJstDateTime(startsAt).slice(11));
+  return result.windows.flatMap(({ slots }) =>
+    slots.map(({ startsAt }) => toJstDateTime(startsAt).slice(11)),
+  );
 }
 
 describe("面談設定の検証", () => {
@@ -98,7 +102,31 @@ describe("面談設定の検証", () => {
     ["準備時間が3分", { bufferMinutes: "3" }, "bufferMinutes", "5分単位"],
     ["最大回答数が0件", { maxChoices: "0" }, "maxChoices", "1〜5件"],
     ["最大回答数が6件", { maxChoices: "6" }, "maxChoices", "1〜5件"],
-    ["必須が最大を超える", { maxChoices: "2" }, "requiredChoices", "以下"],
+    [
+      "必須が最大を超える",
+      { maxChoices: "2", requiredChoices: "3" },
+      "requiredChoices",
+      "最大回答数以下",
+    ],
+    [
+      "必須が希望時間帯の数を超える",
+      { requiredChoices: "2" },
+      "requiredChoices",
+      "希望時間帯の数（1）以下",
+    ],
+    [
+      "希望時間帯の単位が45分",
+      { windowMinutes: "45" },
+      "windowMinutes",
+      "30分か60分",
+    ],
+    [
+      "希望時間帯の単位が面談時間より短い",
+      { windowMinutes: "30", meetingMinutes: "45" },
+      "windowMinutes",
+      "面談時間以上",
+    ],
+    ["希望時間帯の単位が空", { windowMinutes: "" }, "windowMinutes", "数字"],
     ["実施日がない", { days: [] }, "days", "反映してください"],
     [
       "実施日が多すぎる",
@@ -156,7 +184,16 @@ describe("面談設定の検証", () => {
       "days.0.breaks.0.startTime",
       "選んで",
     ],
-    ["枠が1つもできない", { meetingMinutes: "120" }, "days", "1つもできません"],
+    [
+      "枠が1つもできない",
+      {
+        days: [day("2027-01-18", [{ startTime: "14:10", endTime: "14:20" }])],
+        meetingMinutes: "60",
+        bufferMinutes: "0",
+      },
+      "days",
+      "1つもできません",
+    ],
     ["締切が空", { answerDeadline: "" }, "answerDeadline", "入力してください"],
     [
       "締切が存在しない日",
@@ -196,9 +233,11 @@ describe("面談設定の検証", () => {
     });
     if ("errors" in result) throw new Error(JSON.stringify(result.errors));
     expect(result.settings.days[0].breaks).toEqual([filled]);
-    expect(result.slots.map(({ startsAt }) => toJstDateTime(startsAt))).toEqual(
-      ["2027-01-18T14:20", "2027-01-18T14:40"],
-    );
+    expect(
+      result.windows.flatMap(({ slots }) =>
+        slots.map(({ startsAt }) => toJstDateTime(startsAt)),
+      ),
+    ).toEqual(["2027-01-18T14:20", "2027-01-18T14:40"]);
   });
 
   test("境界の値を受け付ける", () => {

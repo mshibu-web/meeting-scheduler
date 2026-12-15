@@ -85,7 +85,7 @@ function redirectToSavedList(): never {
 function toDbSettings({
   settings,
   answerDeadline,
-  slots,
+  windows,
 }: ValidEventSettings): Json {
   return {
     title: settings.title,
@@ -94,6 +94,7 @@ function toDbSettings({
     answer_deadline: answerDeadline.toISOString(),
     meeting_minutes: settings.meetingMinutes,
     buffer_minutes: settings.bufferMinutes,
+    choice_window_minutes: settings.windowMinutes,
     max_choices: settings.maxChoices,
     required_choices: settings.requiredChoices,
     days: settings.days.map(({ date, startTime, endTime, breaks }) => ({
@@ -105,9 +106,13 @@ function toDbSettings({
         end_time: range.endTime,
       })),
     })),
-    slots: slots.map(({ startsAt, endsAt }) => ({
-      starts_at: startsAt.toISOString(),
-      ends_at: endsAt.toISOString(),
+    windows: windows.map((window) => ({
+      ...toDbRange(window),
+      slots: window.slots.map(toDbRange),
     })),
   };
+}
+
+function toDbRange({ startsAt, endsAt }: { startsAt: Date; endsAt: Date }) {
+  return { starts_at: startsAt.toISOString(), ends_at: endsAt.toISOString() };
 }

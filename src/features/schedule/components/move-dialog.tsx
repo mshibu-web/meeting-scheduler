@@ -69,7 +69,7 @@ export function MoveDialog({
   const toSlotId = target === UNASSIGN ? null : target;
   const moves =
     child && target !== null
-      ? planMove(schedule.children, child.id, toSlotId)
+      ? planMove(schedule.children, schedule.slots, child.id, toSlotId)
       : null;
   const offPreference = moves?.filter((move) => move.isOffPreference) ?? [];
   const needsAgreement = offPreference.length > 0;
@@ -168,11 +168,11 @@ export function MoveDialog({
             </span>
           </p>
           <TargetGroup
-            legend="希望の日時"
+            legend="希望した時間帯の枠"
             emptyText={
               child.hasResponded
-                ? "ほかに希望した日時はありません。"
-                : "未回答のため、希望の日時はありません。"
+                ? "希望した時間帯に、ほかの枠はありません。"
+                : "未回答のため、希望の時間帯はありません。"
             }
             slots={targets.preferred}
             child={child}
@@ -181,7 +181,7 @@ export function MoveDialog({
             onChange={chooseTarget}
           />
           <TargetGroup
-            legend="希望外の日時"
+            legend="希望外の枠（希望した時間帯の外）"
             emptyText="ほかの面談枠はありません。"
             slots={targets.others}
             child={child}

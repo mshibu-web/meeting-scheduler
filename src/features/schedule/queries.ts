@@ -17,7 +17,7 @@ export type Schedule = {
   answerDeadline: Date;
   /** 変更番号。保存のときに送り、ほかの画面での変更と食い違えばDBが拒否する */
   version: number;
-  /** 面談枠（時刻の順） */
+  /** 面談枠（時刻の順。それぞれ1つの希望時間帯に属する） */
   slots: ScheduleSlot[];
   /** 対象の園児（対象外を除く。登録した順） */
   children: ScheduleChild[];
@@ -50,9 +50,9 @@ export async function loadSchedule(
     .from("events")
     .select(
       `id, title, class_name, status, answer_deadline, ended_at, auto_end_at,
-       schedule_version, lottery_seed, slots(id, starts_at, ends_at),
+       schedule_version, lottery_seed, slots(id, window_id, starts_at, ends_at),
        children(id, name, is_excluded,
-         responses(child_id, response_choices(rank, slot_id)),
+         responses(child_id, response_choices(rank, choice_windows(id, starts_at, ends_at))),
          assignments(slot_id, source, choice_rank))`,
     )
     .eq("id", eventId)
@@ -73,6 +73,7 @@ export async function loadSchedule(
       version: event.schedule_version,
       slots: event.slots.map((slot) => ({
         id: slot.id,
+        windowId: slot.window_id,
         startsAt: new Date(slot.starts_at),
         endsAt: new Date(slot.ends_at),
       })),
@@ -91,7 +92,14 @@ export async function loadSchedule(
 const responseSchema = z
   .object({
     response_choices: z.array(
-      z.object({ rank: z.number(), slot_id: z.uuid() }),
+      z.object({
+        rank: z.number(),
+        choice_windows: z.object({
+          id: z.uuid(),
+          starts_at: z.string(),
+          ends_at: z.string(),
+        }),
+      }),
     ),
   })
   .nullable();
@@ -115,9 +123,13 @@ function toScheduleChild(child: {
     id: child.id,
     name: child.name,
     hasResponded: response !== null,
-    choiceSlotIds: (response?.response_choices ?? [])
+    choices: (response?.response_choices ?? [])
       .toSorted((a, b) => a.rank - b.rank)
-      .map((choice) => choice.slot_id),
+      .map(({ choice_windows: window }) => ({
+        id: window.id,
+        startsAt: new Date(window.starts_at),
+        endsAt: new Date(window.ends_at),
+      })),
     assignment: assignment && {
       slotId: assignment.slot_id,
       source: assignment.source,

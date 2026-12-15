@@ -33,7 +33,7 @@ export function ChildRow({
 }: ChildRowProps) {
   const [isOpen, setIsOpen] = useState(false);
   const detailsId = useId();
-  const hasChoices = child.choiceSlotIds.length > 0;
+  const hasChoices = child.choices.length > 0;
 
   return (
     <li data-testid={testId} className="flex flex-col gap-2 px-4 py-3">

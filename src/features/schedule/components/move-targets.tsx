@@ -5,6 +5,7 @@ import { groupByJstDate } from "@/domain/datetime/jst";
 import { formatDate, formatSlot, formatTimeRange } from "@/lib/format";
 import {
   formatRank,
+  rankOfSlot,
   type ChildMove,
   type ScheduleChild,
   type ScheduleSlot,
@@ -36,7 +37,7 @@ export function TargetGroup({
 }: TargetGroupProps) {
   const option = (slot: ScheduleSlot) => {
     const occupant = childBySlot.get(slot.id);
-    const rank = child.choiceSlotIds.indexOf(slot.id) + 1;
+    const rank = rankOfSlot(child, slot);
     return (
       <label
         key={slot.id}
@@ -51,7 +52,7 @@ export function TargetGroup({
         />
         <span className="flex flex-col">
           <span className="font-bold tabular-nums">
-            {rank > 0 && (
+            {rank !== null && (
               // 選んだときの淡いブルーの背景でも読みやすいよう、濃い青にする（docs/design.md 8章）。
               <span className="text-primary-hover">第{rank}希望　</span>
             )}

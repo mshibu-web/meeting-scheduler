@@ -31,19 +31,19 @@ test("締切後に調整を始め、手動で修正・入れ替えて確定し�
   test.setTimeout(CLOSED_EVENT_TIMEOUT);
   const title = `${mark} 日程調整`;
   // 要件の調整例（花子・太郎・次郎）に、14:00 だけを希望する三郎と、未回答の四郎を加える。
-  // 枠は 14:00・14:20・14:40・15:00・15:20 の5つ。
+  // 30分単位の希望時間帯が5つ（14:00〜16:30）で、枠は各時間帯に1つ（14:00・14:30・15:00・15:30・16:00）。
   const { eventId, tokens } = await createClosedEvent(
     admin.client,
     browser,
     baseURL,
     {
       title,
-      slotCount: 5,
+      windowCount: 5,
       maxChoices: 3,
       children: [
-        { name: "山田 花子", choices: ["14:00", "14:20", "14:40"] },
-        { name: "佐藤 太郎", choices: ["14:00", "14:20"] },
-        { name: "鈴木 次郎", choices: ["14:20"] },
+        { name: "山田 花子", choices: ["14:00", "14:30", "15:00"] },
+        { name: "佐藤 太郎", choices: ["14:00", "14:30"] },
+        { name: "鈴木 次郎", choices: ["14:30"] },
         { name: "田中 三郎", choices: ["14:00"] },
         { name: "高橋 四郎", choices: [] },
       ],
@@ -94,10 +94,10 @@ test("締切後に調整を始め、手動で修正・入れ替えて確定し�
     "aria-valuenow",
     "60",
   );
-  await expect(row(page, "14:40")).toContainText("山田 花子第3希望");
-  await expect(row(page, "14:20")).toContainText("鈴木 次郎第1希望");
+  await expect(row(page, "15:00")).toContainText("山田 花子第3希望");
+  await expect(row(page, "14:30")).toContainText("鈴木 次郎第1希望");
   await expect(row(page, "14:00")).toContainText("佐藤 太郎第1希望");
-  await expect(row(page, "15:00")).toContainText("空き");
+  await expect(row(page, "15:30")).toContainText("空き");
   const attention = page.getByTestId("attention-child");
   await expect(attention).toHaveCount(2);
   await expect(attention.filter({ hasText: "高橋 四郎" })).toContainText(
@@ -105,7 +105,9 @@ test("締切後に調整を始め、手動で修正・入れ替えて確定し�
   );
   // 理由は今の割り当てから具体的に示す。
   const loser = attention.filter({ hasText: "田中 三郎" });
-  await expect(loser).toContainText("希望した1枠は、ほかの園児に割り当て済み");
+  await expect(loser).toContainText(
+    "希望した時間帯の枠は、すべてほかの園児に割り当て済み",
+  );
   await expect(
     attention
       .filter({ hasText: "高橋 四郎" })
@@ -113,8 +115,12 @@ test("締切後に調整を始め、手動で修正・入れ替えて確定し�
   ).toHaveCount(0);
   // 回答の内容（開閉式）：第1希望の 14:00 に、抽選で入った園児が第1希望で入っている。
   await loser.getByRole("button", { name: /回答を見る/ }).click();
-  await expect(loser.getByRole("list")).toContainText(
-    "第1希望1月19日(月) 14:00〜14:15佐藤 太郎（第1希望）",
+  await expect(
+    loser.getByRole("list", {
+      name: "「田中 三郎」さんの希望時間帯と、今の割り当て",
+    }),
+  ).toContainText(
+    "第1希望1月19日(月) 14:00〜14:3014:00〜14:15佐藤 太郎（第1希望）",
   );
 
   // 園児ごとの状況（初めは閉じている）：対象の5人全員と、その状況。
@@ -123,7 +129,7 @@ test("締切後に調整を始め、手動で修正・入れ替えて確定し�
   await page.getByText("園児ごとの状況（5人）").click();
   await expect(status).toHaveCount(5);
   await expect(status.filter({ hasText: "山田 花子" })).toContainText(
-    "1月19日(月) 14:40〜14:55・第3希望",
+    "1月19日(月) 15:00〜15:15・第3希望",
   );
   await expect(status.filter({ hasText: "高橋 四郎" })).toContainText(
     "要個別調整（未回答）",
@@ -145,11 +151,13 @@ test("締切後に調整を始め、手動で修正・入れ替えて確定し�
   await page
     .getByRole("button", { name: "「高橋 四郎」に日時を割り当てる" })
     .click();
-  await expect(dialog).toContainText("未回答のため、希望の日時はありません。");
-  await chooseTarget(dialog, "15:00");
+  await expect(dialog).toContainText(
+    "未回答のため、希望の時間帯はありません。",
+  );
+  await chooseTarget(dialog, "15:30");
   await expect(
     dialog.getByRole("region", { name: "変更の内容" }),
-  ).toContainText("なし（要個別調整）　→　1月19日(月) 15:00〜15:15（希望外）");
+  ).toContainText("なし（要個別調整）　→　1月19日(月) 15:30〜15:45（希望外）");
   const save = dialog.getByRole("button", { name: "変更する" });
   await expect(save).toBeDisabled();
   const agreement = dialog.getByLabel(
@@ -157,14 +165,14 @@ test("締切後に調整を始め、手動で修正・入れ替えて確定し�
   );
   await agreement.check();
   // 移る先を変えたら、合意の確認もやり直す。
-  await chooseTarget(dialog, "15:20");
+  await chooseTarget(dialog, "16:00");
   await expect(agreement).not.toBeChecked();
   await expect(save).toBeDisabled();
-  await chooseTarget(dialog, "15:00");
+  await chooseTarget(dialog, "15:30");
   await agreement.check();
   await save.click();
   await expect(dialog).toBeHidden();
-  await expect(row(page, "15:00")).toContainText("高橋 四郎希望外（手動）");
+  await expect(row(page, "15:30")).toContainText("高橋 四郎希望外（手動）");
   await expect(summary).toContainText("希望外（手動）の割り当て 1人。");
 
   // 自動調整をやり直すと、手動の変更が置き換わることを警告する。
@@ -172,8 +180,8 @@ test("締切後に調整を始め、手動で修正・入れ替えて確定し�
   await expect(dialog).toContainText("手動で変更した割り当て（1人分）");
   await dialog.getByRole("button", { name: "やり直す" }).click();
   await expect(dialog).toBeHidden();
-  await expect(row(page, "15:00")).toContainText("空き");
-  await expect(row(page, "14:40")).toContainText("山田 花子第3希望");
+  await expect(row(page, "15:30")).toContainText("空き");
+  await expect(row(page, "15:00")).toContainText("山田 花子第3希望");
 
   // ドラッグ＆ドロップ：要個別調整の園児を埋まっている枠に落とすと、変えずに確認のダイアログを開き、
   // 元の園児が要個別調整になることを示す。キャンセルすれば何も変わらない。
@@ -184,14 +192,14 @@ test("締切後に調整を始め、手動で修正・入れ替えて確定し�
   const transfer = await page.evaluateHandle(() => new DataTransfer());
   await shiro.dispatchEvent("dragstart", { dataTransfer: transfer });
   // ドラッグ中は、落とせる枠と、落とすと何が起きるかを示す。
-  await expect(row(page, "14:20")).toContainText(
+  await expect(row(page, "14:30")).toContainText(
     "ここに移動（今の園児は要個別調整に）",
   );
-  await expect(row(page, "15:00")).toContainText("ここに移動");
-  await row(page, "14:20").dispatchEvent("dragover", {
+  await expect(row(page, "15:30")).toContainText("ここに移動");
+  await row(page, "14:30").dispatchEvent("dragover", {
     dataTransfer: transfer,
   });
-  await row(page, "14:20").dispatchEvent("drop", { dataTransfer: transfer });
+  await row(page, "14:30").dispatchEvent("drop", { dataTransfer: transfer });
   await shiro.dispatchEvent("dragend", { dataTransfer: transfer });
   // 移る先は決まっているため、選択肢を出さず、変更の内容と確認だけの画面にする。
   await expect(
@@ -202,7 +210,7 @@ test("締切後に調整を始め、手動で修正・入れ替えて確定し�
   await expect(dialog.getByRole("radio")).toHaveCount(0);
   await expect(
     dialog.getByRole("region", { name: "変更の内容" }),
-  ).toContainText("なし（要個別調整）　→　1月19日(月) 14:20〜14:35（希望外）");
+  ).toContainText("なし（要個別調整）　→　1月19日(月) 14:30〜14:45（希望外）");
   await expect(dialog).toContainText(
     "「鈴木 次郎」さんは面談日時がなくなり、要個別調整になります。",
   );
@@ -211,8 +219,8 @@ test("締切後に調整を始め、手動で修正・入れ替えて確定し�
     dialog.getByLabel("「高橋 四郎」さんの保護者と、この日時で合意済みです"),
   ).not.toBeChecked();
   await dialog.getByRole("button", { name: "キャンセル" }).click();
-  await expect(row(page, "14:20")).toContainText("鈴木 次郎第1希望");
-  await expect(row(page, "14:20")).not.toContainText("ここに移動");
+  await expect(row(page, "14:30")).toContainText("鈴木 次郎第1希望");
+  await expect(row(page, "14:30")).not.toContainText("ここに移動");
 
   // ボタンで開いた場合は、今までどおり移る先の選択肢を出す（埋まっている枠は入れ替えと示す）。
   await page
@@ -220,7 +228,7 @@ test("締切後に調整を始め、手動で修正・入れ替えて確定し�
     .click();
   await expect(
     dialog.getByRole("radio", {
-      name: /第2希望.*14:20〜.*「鈴木 次郎」さんと入れ替え/,
+      name: /第2希望.*14:30〜.*「鈴木 次郎」さんと入れ替え/,
     }),
   ).toBeVisible();
   await dialog.getByRole("button", { name: "キャンセル" }).click();
@@ -228,14 +236,14 @@ test("締切後に調整を始め、手動で修正・入れ替えて確定し�
 
   // T14：調整済みの園児同士を、ドラッグ＆ドロップで入れ替える。確認だけの画面で、
   // 双方の希望順位を示し、希望外になる相手の保護者との合意を求める。
-  await row(page, "14:40").getByText("山田 花子").dragTo(row(page, "14:20"));
+  await row(page, "15:00").getByText("山田 花子").dragTo(row(page, "14:30"));
   await expect(dialog.getByRole("radio")).toHaveCount(0);
   const preview = dialog.getByRole("region", { name: "変更の内容" });
   await expect(preview).toContainText(
-    "「山田 花子」さん1月19日(月) 14:40〜14:55（第3希望）　→　1月19日(月) 14:20〜14:35（第2希望）",
+    "「山田 花子」さん1月19日(月) 15:00〜15:15（第3希望）　→　1月19日(月) 14:30〜14:45（第2希望）",
   );
   await expect(preview).toContainText(
-    "「鈴木 次郎」さん1月19日(月) 14:20〜14:35（第1希望）　→　1月19日(月) 14:40〜14:55（希望外）",
+    "「鈴木 次郎」さん1月19日(月) 14:30〜14:45（第1希望）　→　1月19日(月) 15:00〜15:15（希望外）",
   );
   await expect(save).toBeDisabled();
   await dialog
@@ -243,8 +251,8 @@ test("締切後に調整を始め、手動で修正・入れ替えて確定し�
     .check();
   await save.click();
   await expect(dialog).toBeHidden();
-  await expect(row(page, "14:20")).toContainText("山田 花子第2希望（手動）");
-  await expect(row(page, "14:40")).toContainText("鈴木 次郎希望外（手動）");
+  await expect(row(page, "14:30")).toContainText("山田 花子第2希望（手動）");
+  await expect(row(page, "15:00")).toContainText("鈴木 次郎希望外（手動）");
 
   // ドラッグ中の自動スクロール：画面の下端・上端に近づけるとスクロールし、
   // 端から離れたとき、ドラッグが終わったときに止まる。
@@ -281,10 +289,10 @@ test("締切後に調整を始め、手動で修正・入れ替えて確定し�
   expect(await scrollY()).toBeLessThan(stopped);
   // 離れた枠（画面の下の方）に落としても、簡易確認のダイアログが開く。
   await dragOverAt("bottom", 1500);
-  await row(page, "15:20").dispatchEvent("dragover", {
+  await row(page, "16:00").dispatchEvent("dragover", {
     dataTransfer: scrolling,
   });
-  await row(page, "15:20").dispatchEvent("drop", { dataTransfer: scrolling });
+  await row(page, "16:00").dispatchEvent("drop", { dataTransfer: scrolling });
   await shiro.dispatchEvent("dragend", { dataTransfer: scrolling });
   await expect(
     dialog.getByRole("heading", {
@@ -305,7 +313,7 @@ test("締切後に調整を始め、手動で修正・入れ替えて確定し�
   await page
     .getByRole("button", { name: "「高橋 四郎」に日時を割り当てる" })
     .click();
-  await chooseTarget(dialog, "15:00");
+  await chooseTarget(dialog, "15:30");
   await dialog.getByRole("checkbox").check();
   await save.click();
   await expect(dialog).toBeHidden();
@@ -314,15 +322,15 @@ test("締切後に調整を始め、手動で修正・入れ替えて確定し�
   await other
     .getByRole("button", { name: "「高橋 四郎」に日時を割り当てる" })
     .click();
-  await chooseTarget(otherDialog, "15:20");
+  await chooseTarget(otherDialog, "16:00");
   await otherDialog.getByRole("checkbox").check();
   await otherDialog.getByRole("button", { name: "変更する" }).click();
   await expect(otherDialog.getByRole("alert")).toContainText(
     "ほかの画面で日程が変更されました",
   );
   await otherDialog.getByRole("button", { name: "キャンセル" }).click();
-  await expect(row(other, "15:00")).toContainText("高橋 四郎");
-  await expect(row(other, "15:20")).toContainText("空き");
+  await expect(row(other, "15:30")).toContainText("高橋 四郎");
+  await expect(row(other, "16:00")).toContainText("空き");
   await other.close();
 
   // 残りの要個別調整の園児を割り当てると、確定できる。
@@ -331,7 +339,7 @@ test("締切後に調整を始め、手動で修正・入れ替えて確定し�
     .getByTestId("attention-child")
     .getByRole("button", { name: /に日時を割り当てる/ })
     .click();
-  await chooseTarget(dialog, "15:20");
+  await chooseTarget(dialog, "16:00");
   await dialog.getByRole("checkbox").check();
   await save.click();
   await expect(dialog).toBeHidden();
@@ -346,7 +354,7 @@ test("締切後に調整を始め、手動で修正・入れ替えて確定し�
   await expect(
     page.getByRole("button", { name: "自動調整をやり直す" }),
   ).toHaveCount(0);
-  await expect(row(page, "14:20")).toContainText("山田 花子第2希望（手動）");
+  await expect(row(page, "14:30")).toContainText("山田 花子第2希望（手動）");
 
   // T16：日程表は時刻と園児名だけで、希望順位は載せない。
   await page.getByRole("link", { name: "日程表を印刷する" }).click();
@@ -355,10 +363,10 @@ test("締切後に調整を始め、手動で修正・入れ替えて確定し�
   await expect(table.getByRole("row")).toHaveText([
     "時刻園児名",
     "14:00〜14:15佐藤 太郎",
-    "14:20〜14:35山田 花子",
-    "14:40〜14:55鈴木 次郎",
-    "15:00〜15:15高橋 四郎",
-    "15:20〜15:35田中 三郎",
+    "14:30〜14:45山田 花子",
+    "15:00〜15:15鈴木 次郎",
+    "15:30〜15:45高橋 四郎",
+    "16:00〜16:15田中 三郎",
   ]);
   // Next.js は移動前の画面を隠して保持するため、見えている文字だけを調べる。
   await expect(
@@ -371,10 +379,10 @@ test("締切後に調整を始め、手動で修正・入れ替えて確定し�
   await expect(
     parent.getByRole("heading", { name: "面談日時が決まりました" }),
   ).toBeVisible();
-  await expect(parent.getByText("14:20〜14:35")).toBeVisible();
+  await expect(parent.getByText("14:30〜14:45")).toBeVisible();
   await expect(parent.getByRole("main")).not.toContainText("鈴木 次郎");
   await openLink(parent, tokens[2]!);
-  await expect(parent.getByText("14:40〜14:55")).toBeVisible();
+  await expect(parent.getByText("15:00〜15:15")).toBeVisible();
   await expect(parent.getByRole("main")).not.toContainText("山田 花子");
   await guardian.close();
 });

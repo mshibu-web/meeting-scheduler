@@ -29,7 +29,7 @@ export function getCopyFeedback(
     : null;
 }
 
-/** 面談時間・準備時間を変えたとき */
+/** 面談時間・準備時間・希望時間帯の単位を変えたとき */
 export function getMinutesFeedback(after: EventSettingsInput): string | null {
   const counts = after.days.map((day) => countDaySlots(after, day));
   if (counts.includes(null)) return null;
@@ -54,13 +54,18 @@ function countDaySlots(settings: EventSettingsInput, day: Day): number | null {
     (range) =>
       !isBlankRange(range) && (range.startTime === "" || range.endTime === ""),
   );
-  const minutes = [settings.meetingMinutes, settings.bufferMinutes];
+  const minutes = [
+    settings.meetingMinutes,
+    settings.bufferMinutes,
+    settings.windowMinutes,
+  ];
   if (isDuplicated || hasHalfBlankBreak || !minutes.every(isWholeNumber)) {
     return null;
   }
   const timeline = buildTimeline(day, {
     meetingMinutes: Number(settings.meetingMinutes),
     bufferMinutes: Number(settings.bufferMinutes),
+    windowMinutes: Number(settings.windowMinutes),
   });
   return timeline && countSlots(timeline);
 }

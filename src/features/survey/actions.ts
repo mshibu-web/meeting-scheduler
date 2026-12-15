@@ -4,7 +4,7 @@ import { refresh } from "next/cache";
 import { cookies } from "next/headers";
 import { hashAccessToken } from "@/lib/access-token";
 import { createServiceClient } from "@/lib/supabase/service-client";
-import { parseSlotIds } from "./choices";
+import { parseWindowIds } from "./choices";
 import { REOPEN_TITLE, UNAVAILABLE_TITLE } from "./messages";
 import {
   CLOSED_MESSAGE,
@@ -15,13 +15,13 @@ import { findSurvey } from "./queries";
 import { SURVEY_COOKIE_NAME } from "./survey-cookie";
 
 /**
- * 希望日時の回答を保存する（前の回答があれば、まるごと置き換える）。
+ * 希望時間帯の回答を保存する（前の回答があれば、まるごと置き換える）。
  * 園児は Cookie のトークンで決め、画面のリンクIDと一致するときだけ受け付ける。
- * 件数・重複・枠・締切は、ここで確かめたうえで、DB関数が案件の行をロックして確かめ直す。
+ * 件数・重複・時間帯・締切は、ここで確かめたうえで、DB関数が案件の行をロックして確かめ直す。
  */
 export async function submitResponse(
   linkId: string,
-  slotIds: string[],
+  windowIds: string[],
 ): Promise<{ error: string } | undefined> {
   const token = (await cookies()).get(SURVEY_COOKIE_NAME)?.value;
   if (!token) return { error: `${REOPEN_TITLE}。` };
@@ -36,16 +36,16 @@ export async function submitResponse(
     return { error: CLOSED_MESSAGE };
   }
 
-  const validSlotIds = parseSlotIds(slotIds, {
-    selectableSlotIds: survey.slots.map((slot) => slot.id),
+  const validWindowIds = parseWindowIds(windowIds, {
+    selectableWindowIds: survey.windows.map((window) => window.id),
     requiredChoices: survey.requiredChoices,
     maxChoices: survey.maxChoices,
   });
-  if (!validSlotIds) return { error: INVALID_CHOICES_MESSAGE };
+  if (!validWindowIds) return { error: INVALID_CHOICES_MESSAGE };
 
   const { error } = await createServiceClient().rpc("submit_response", {
     p_token_hash: hashAccessToken(token),
-    p_slot_ids: validSlotIds,
+    p_window_ids: validWindowIds,
   });
   if (error) {
     const { message, isKnown, shouldRefresh } = toSubmitError(error.message);

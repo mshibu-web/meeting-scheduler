@@ -11,11 +11,12 @@ import {
   UNAVAILABLE,
 } from "./support/survey";
 
-// 保護者の希望日時の回答（F14・F15、T09・T10・E04〜E06・E14・E18）と、
+// 保護者の希望時間帯の回答（F14・F15、T09・T10・E04〜E06・E14・E18）と、
 // 管理者の回答状況（F07、T11）。締切後の拒否（E07）はSQLテストで確認する。
-// 案件は 2099-01-19 の 14:00・14:20・14:40 の3枠、最大2件・必須1件。
+// 案件は 2099-01-19 の 14:00〜14:30・14:30〜15:00・15:00〜15:30 の3つの希望時間帯
+// （それぞれに面談枠が1つ）、最大2件・必須1件。
 
-const slotButton = (page: Page, time: string) =>
+const windowButton = (page: Page, time: string) =>
   page.getByRole("button", { name: new RegExp(`^1月19日\\(月\\) ${time}`) });
 
 test.describe("保護者の回答", () => {
@@ -61,29 +62,37 @@ test.describe("保護者の回答", () => {
     await expect(status).toContainText("あと1件選んでください（必須）");
     const next = parent.getByRole("button", { name: "確認へ" });
     await expect(next).toBeDisabled();
+    // 時間帯で選び、面談はその中で決まることを伝える。時間帯ごとの枠の数は見せない。
+    await expect(
+      parent.getByText("面談（15分）は、選んだ時間帯の中で行います。"),
+    ).toBeVisible();
+    await expect(windowButton(parent, "14:00")).toHaveText("14:00〜14:30");
+    await expect(parent.getByText(/\d+枠/)).toHaveCount(0);
 
     // 押した順に第1・第2希望。最大に達したら、ほかの枠は選べない（E05）。
-    await slotButton(parent, "14:40").click();
+    await windowButton(parent, "15:00").click();
     await expect(status).toContainText("あと1件選べます（任意）");
     await expect(next).toBeEnabled();
-    await slotButton(parent, "14:00").click();
-    await expect(slotButton(parent, "14:40")).toHaveAccessibleName(/第1希望$/);
-    await expect(slotButton(parent, "14:00")).toHaveAttribute(
+    await windowButton(parent, "14:00").click();
+    await expect(windowButton(parent, "15:00")).toHaveAccessibleName(
+      /第1希望$/,
+    );
+    await expect(windowButton(parent, "14:00")).toHaveAttribute(
       "aria-pressed",
       "true",
     );
-    await expect(slotButton(parent, "14:00")).toContainText("第2希望");
+    await expect(windowButton(parent, "14:00")).toContainText("第2希望");
     await expect(status).toContainText("最大まで選びました");
-    await expect(slotButton(parent, "14:20")).toBeDisabled();
+    await expect(windowButton(parent, "14:30")).toBeDisabled();
 
     // もう一度押すと外し、繰り上げる。同じ枠を二重には選べない（E06）。
-    await slotButton(parent, "14:40").click();
-    await expect(slotButton(parent, "14:00")).toContainText("第1希望");
-    await expect(slotButton(parent, "14:40")).toHaveAttribute(
+    await windowButton(parent, "15:00").click();
+    await expect(windowButton(parent, "14:00")).toContainText("第1希望");
+    await expect(windowButton(parent, "15:00")).toHaveAttribute(
       "aria-pressed",
       "false",
     );
-    await slotButton(parent, "14:20").click();
+    await windowButton(parent, "14:30").click();
 
     // 確認 → 修正 → 確認 → 送信
     await next.click();
@@ -92,18 +101,18 @@ test.describe("保護者の回答", () => {
     ).toBeVisible();
     const list = parent.getByRole("listitem");
     await expect(list).toHaveText([
-      "第1希望1月19日(月) 14:00〜14:15",
-      "第2希望1月19日(月) 14:20〜14:35",
+      "第1希望1月19日(月) 14:00〜14:30",
+      "第2希望1月19日(月) 14:30〜15:00",
     ]);
     await parent.getByRole("button", { name: "修正する" }).click();
-    await expect(slotButton(parent, "14:20")).toContainText("第2希望");
+    await expect(windowButton(parent, "14:30")).toContainText("第2希望");
     await next.click();
     // 二重に押しても、回答は1件のまま（E18）。
     await parent.getByRole("button", { name: "送信する" }).dblclick();
     await expect(parent.getByText("回答を受け付けました")).toBeVisible();
     await expect(list).toHaveText([
-      "第1希望1月19日(月) 14:00〜14:15",
-      "第2希望1月19日(月) 14:20〜14:35",
+      "第1希望1月19日(月) 14:00〜14:30",
+      "第2希望1月19日(月) 14:30〜15:00",
     ]);
 
     // 開き直しても回答を表示し、締切前は変更できる（T10）。
@@ -112,13 +121,13 @@ test.describe("保護者の回答", () => {
       parent.getByRole("heading", { name: "回答済みです" }),
     ).toBeVisible();
     await parent.getByRole("button", { name: "回答を変更する" }).click();
-    await expect(slotButton(parent, "14:00")).toContainText("第1希望");
-    await slotButton(parent, "14:00").click();
-    await expect(slotButton(parent, "14:20")).toContainText("第1希望");
+    await expect(windowButton(parent, "14:00")).toContainText("第1希望");
+    await windowButton(parent, "14:00").click();
+    await expect(windowButton(parent, "14:30")).toContainText("第1希望");
     await next.click();
     await parent.getByRole("button", { name: "送信する" }).click();
     await expect(parent.getByText("回答を受け付けました")).toBeVisible();
-    await expect(list).toHaveText(["第1希望1月19日(月) 14:20〜14:35"]);
+    await expect(list).toHaveText(["第1希望1月19日(月) 14:30〜15:00"]);
 
     // 管理者：回答の状況と、園児ごとの回答（T11）。画面の確認はPCで行う。
     if (isMobile) return;
@@ -129,7 +138,7 @@ test.describe("保護者の回答", () => {
     await expect(summary).toContainText("回答率50%");
     const hanako = getRow(page, "山田 花子");
     const choices = hanako.getByRole("list", {
-      name: "「山田 花子」の希望日時",
+      name: "「山田 花子」の希望時間帯",
     });
     await expect(choices).toHaveCount(0);
     const open = page.getByRole("button", {
@@ -138,7 +147,7 @@ test.describe("保護者の回答", () => {
     await open.click();
     await expect(open).toHaveAttribute("aria-expanded", "true");
     await expect(choices.getByRole("listitem")).toHaveText([
-      "第1希望1月19日(月) 14:20〜14:35",
+      "第1希望1月19日(月) 14:30〜15:00",
     ]);
     await open.click();
     await expect(choices).toHaveCount(0);
@@ -181,7 +190,7 @@ test.describe("保護者の回答", () => {
 
     // 選んでいる間に再発行されたら、送信を断り、共通の文言にする。
     await openLink(parent, hanako);
-    await slotButton(parent, "14:00").click();
+    await windowButton(parent, "14:00").click();
     await parent.getByRole("button", { name: "確認へ" }).click();
     await issueLink(admin.client, eventId, childIds[0]!);
     await parent.getByRole("button", { name: "送信する" }).click();
@@ -195,7 +204,7 @@ test.describe("保護者の回答", () => {
     expect(data).toEqual([]);
   });
 
-  test("面談枠が最大の希望数より少ないときは、枠の数を上限として示す", async ({
+  test("希望時間帯が最大の希望数より少ないときは、時間帯の数を上限として示す", async ({
     admin,
     mark,
   }) => {
@@ -212,8 +221,8 @@ test.describe("保護者の回答", () => {
     await expect(parent.getByText("最大 3件")).toBeVisible();
     const status = parent.getByRole("status").filter({ hasText: "選択中" });
     await expect(status).toContainText("選択中 0／3件");
-    for (const time of ["14:00", "14:20", "14:40"]) {
-      await slotButton(parent, time).click();
+    for (const time of ["14:00", "14:30", "15:00"]) {
+      await windowButton(parent, time).click();
     }
     await expect(status).toContainText("最大まで選びました");
   });

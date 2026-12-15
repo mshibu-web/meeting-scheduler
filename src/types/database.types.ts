@@ -174,6 +174,36 @@ export type Database = {
           },
         ];
       };
+      choice_windows: {
+        Row: {
+          ends_at: string;
+          event_id: string;
+          id: string;
+          starts_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          ends_at: string;
+          event_id: string;
+          id?: string;
+          starts_at: string;
+        };
+        Update: {
+          ends_at?: string;
+          event_id?: string;
+          id?: string;
+          starts_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "choice_windows_event_id_fkey";
+            columns: ["event_id"];
+            isOneToOne: false;
+            referencedRelation: "events";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       event_breaks: {
         Row: {
           end_time: string;
@@ -245,6 +275,7 @@ export type Database = {
           answer_deadline: string;
           auto_end_at: string;
           buffer_minutes: number;
+          choice_window_minutes: number;
           class_name: string;
           confirmed_at: string | null;
           created_at: string;
@@ -267,6 +298,7 @@ export type Database = {
           answer_deadline: string;
           auto_end_at: string;
           buffer_minutes: number;
+          choice_window_minutes?: number;
           class_name: string;
           confirmed_at?: string | null;
           created_at?: string;
@@ -288,6 +320,7 @@ export type Database = {
           answer_deadline?: string;
           auto_end_at?: string;
           buffer_minutes?: number;
+          choice_window_minutes?: number;
           class_name?: string;
           confirmed_at?: string | null;
           created_at?: string;
@@ -312,20 +345,20 @@ export type Database = {
           child_id: string;
           event_id: string;
           rank: number;
-          slot_id: string;
+          window_id: string;
         };
         ComputedFields: never;
         Insert: {
           child_id: string;
           event_id: string;
           rank: number;
-          slot_id: string;
+          window_id: string;
         };
         Update: {
           child_id?: string;
           event_id?: string;
           rank?: number;
-          slot_id?: string;
+          window_id?: string;
         };
         Relationships: [
           {
@@ -336,10 +369,10 @@ export type Database = {
             referencedColumns: ["event_id", "child_id"];
           },
           {
-            foreignKeyName: "response_choices_event_id_slot_id_fkey";
-            columns: ["event_id", "slot_id"];
+            foreignKeyName: "response_choices_event_id_window_id_fkey";
+            columns: ["event_id", "window_id"];
             isOneToOne: false;
-            referencedRelation: "slots";
+            referencedRelation: "choice_windows";
             referencedColumns: ["event_id", "id"];
           },
         ];
@@ -380,6 +413,7 @@ export type Database = {
           event_id: string;
           id: string;
           starts_at: string;
+          window_id: string;
         };
         ComputedFields: never;
         Insert: {
@@ -387,12 +421,14 @@ export type Database = {
           event_id: string;
           id?: string;
           starts_at: string;
+          window_id: string;
         };
         Update: {
           ends_at?: string;
           event_id?: string;
           id?: string;
           starts_at?: string;
+          window_id?: string;
         };
         Relationships: [
           {
@@ -401,6 +437,13 @@ export type Database = {
             isOneToOne: false;
             referencedRelation: "events";
             referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "slots_event_id_window_id_fkey";
+            columns: ["event_id", "window_id"];
+            isOneToOne: false;
+            referencedRelation: "choice_windows";
+            referencedColumns: ["event_id", "id"];
           },
         ];
       };
@@ -474,7 +517,7 @@ export type Database = {
       start_adjusting: { Args: { p_event_id: string }; Returns: undefined };
       start_collecting: { Args: { p_event_id: string }; Returns: undefined };
       submit_response: {
-        Args: { p_slot_ids: string[]; p_token_hash: string };
+        Args: { p_token_hash: string; p_window_ids: string[] };
         Returns: undefined;
       };
       update_event_settings: {

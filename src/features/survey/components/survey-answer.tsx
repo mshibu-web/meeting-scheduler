@@ -10,12 +10,12 @@ import { formatDateTime } from "@/lib/format";
 import { submitResponse } from "../actions";
 import type { Survey } from "../queries";
 import { ChoiceList } from "./choice-list";
-import { SlotPicker } from "./slot-picker";
+import { WindowPicker } from "./window-picker";
 
 /** 画面の段階：回答の表示 → 選ぶ → 確認 → 完了。 */
 type Step = "answered" | "select" | "confirm" | "done";
 
-/** 回答受付中（締切前）の保護者の画面：希望日時を選び、確認して送る。締切前は何度でも変更できる。 */
+/** 回答受付中（締切前）の保護者の画面：希望時間帯を選び、確認して送る。締切前は何度でも変更できる。 */
 export function SurveyAnswer({ survey }: { survey: Survey }) {
   const hydrated = useHydrated();
   const [step, setStep] = useState<Step>(
@@ -26,8 +26,10 @@ export function SurveyAnswer({ survey }: { survey: Survey }) {
     survey.choices.map((choice) => choice.id),
   );
   const submit = useAction();
-  const slotById = new Map(survey.slots.map((slot) => [slot.id, slot]));
-  const selectedSlots = selected.flatMap((id) => slotById.get(id) ?? []);
+  const windowById = new Map(
+    survey.windows.map((window) => [window.id, window]),
+  );
+  const selectedWindows = selected.flatMap((id) => windowById.get(id) ?? []);
   const deadline = (
     <p>
       回答期限：
@@ -51,7 +53,7 @@ export function SurveyAnswer({ survey }: { survey: Survey }) {
           </h2>
         )}
         <ChoiceList
-          choices={step === "done" ? selectedSlots : survey.choices}
+          choices={step === "done" ? selectedWindows : survey.choices}
         />
         {deadline}
         <p className="text-sm text-muted">
@@ -70,7 +72,7 @@ export function SurveyAnswer({ survey }: { survey: Survey }) {
     return (
       <>
         <h2 className="text-xl font-bold">この内容で送信しますか？</h2>
-        <ChoiceList choices={selectedSlots} />
+        <ChoiceList choices={selectedWindows} />
         <div role="alert" className="empty:hidden">
           {submit.error && <FieldError message={submit.error} />}
         </div>
@@ -105,10 +107,11 @@ export function SurveyAnswer({ survey }: { survey: Survey }) {
 
   return (
     <>
-      <h2 className="text-xl font-bold">希望日時をお選びください</h2>
+      <h2 className="text-xl font-bold">希望する時間帯をお選びください</h2>
       {deadline}
-      <SlotPicker
-        slots={survey.slots}
+      <WindowPicker
+        windows={survey.windows}
+        meetingMinutes={survey.meetingMinutes}
         selected={selected}
         maxChoices={survey.maxChoices}
         requiredChoices={survey.requiredChoices}

@@ -9,15 +9,16 @@ import { createEvent } from "./event-settings";
 export const UNAVAILABLE = "このリンクは現在ご利用いただけません。";
 export const REOPEN = "配布されたURLをもう一度開いてください";
 
-/** 子ども3人分の枠を持つ案件の設定（2099-01-19 14:00〜15:00、15分＋休憩5分）。 */
-const THREE_SLOTS = [
-  ["14:00", "14:15"],
-  ["14:20", "14:35"],
-  ["14:40", "14:55"],
-].map(([start, end]) => ({
-  starts_at: `2099-01-19T${start}:00+09:00`,
-  ends_at: `2099-01-19T${end}:00+09:00`,
-}));
+/**
+ * 子ども3人分の枠を持つ案件の設定（2099-01-19 14:00〜15:30、15分＋準備5分、30分単位の時間帯）。
+ * 時間帯 14:00〜14:30・14:30〜15:00・15:00〜15:30 に、面談枠が1つずつ入る。
+ */
+export const THREE_WINDOWS = {
+  choice_window_minutes: 30,
+  days: [
+    { date: "2099-01-19", start_time: "14:00", end_time: "15:30", breaks: [] },
+  ],
+};
 
 export type Admin = SupabaseClient<Database>;
 
@@ -45,7 +46,7 @@ export async function createEventWithChildren(
   settings: Parameters<typeof createEvent>[2] = {},
 ) {
   const eventId = await createEvent(admin, title, {
-    slots: THREE_SLOTS,
+    ...THREE_WINDOWS,
     ...settings,
   });
   const added = await admin.rpc("add_children", {

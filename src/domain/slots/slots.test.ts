@@ -24,8 +24,9 @@ function settings(
   days: MeetingDay[],
   meetingMinutes = 15,
   bufferMinutes = 5,
+  windowMinutes = 60,
 ): SlotSettings {
-  return { days, meetingMinutes, bufferMinutes };
+  return { days, meetingMinutes, bufferMinutes, windowMinutes };
 }
 
 /** 作られた枠を、日本時間の "14:00-14:15" の形で返す。 */

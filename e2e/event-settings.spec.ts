@@ -7,6 +7,7 @@ import {
   getField,
   getSummary,
   getTimeline,
+  getWindows,
   selectTime,
 } from "./support/event-settings";
 
@@ -42,14 +43,14 @@ test.describe("面談設定", () => {
     await expect(getTimeline(day1)).toHaveText(["14:00", "14:20", "14:40"]);
     await expect(summary).toContainText("12枠"); // 3個＋9個
 
-    // 除外時間は、時刻の順に枠の間へ入る
+    // 除外時間の分だけ枠が減る。除外時間は、希望時間帯の後に表示する
     await day1.getByRole("button", { name: "除外時間を追加" }).click();
     await selectTime(day1, "除外時間1の開始", "14:15");
     await selectTime(day1, "除外時間1の終了", "14:30");
     await expect(getTimeline(day1)).toHaveText([
       "14:00",
-      "除外 14:15〜14:30",
       "14:30",
+      "除外 14:15〜14:30",
     ]);
     await expect(summary).toContainText("11枠");
     await day1
@@ -66,10 +67,18 @@ test.describe("面談設定", () => {
     await getField(page, "準備時間").fill("0");
     await expect(getTimeline(day1)).toHaveText([
       "14:00",
-      "除外 14:15〜14:30",
       "14:30",
       "14:45",
+      "除外 14:15〜14:30",
     ]);
+    // 希望時間帯（14:00〜15:00）は1つだけのため、必須回答数3件では保存できないことを示す。
+    await expect(summary).toContainText(
+      "希望時間帯が必須回答数（3件）より少ないため、保存できません。",
+    );
+    await getField(page, "必須回答数").fill("1");
+    await expect(summary).toContainText(
+      "希望時間帯が1個のため、保護者が選べる希望は最大1件になります。",
+    );
     await page.getByRole("button", { name: "保存する" }).click();
 
     await expect(page).toHaveURL("/admin");
@@ -88,7 +97,7 @@ test.describe("面談設定", () => {
     await expect(getField(page, "回答締切の時刻の時")).toHaveValue("17");
     await expect(getField(page, "面談期間の初日")).toHaveValue("2099-01-19");
     await expect(getField(page, "準備時間")).toHaveValue("0");
-    await expect(getField(page, "必須回答数")).toHaveValue("3");
+    await expect(getField(page, "必須回答数")).toHaveValue("1");
     await expect(days).toHaveCount(1);
     await expect(day1.getByLabel("終了の時", { exact: true })).toHaveValue(
       "15",
@@ -98,6 +107,67 @@ test.describe("面談設定", () => {
     await getField(page, "クラス名").fill("テスト別組");
     await page.getByRole("button", { name: "保存する" }).click();
     await expect(getCard(page, title)).toContainText("テスト別組");
+  });
+
+  test("希望時間帯の単位を選ぶと、時間帯ごとの枠数と合計を示し、保存した単位で開き直せる", async ({
+    page,
+    mark,
+  }) => {
+    const title = `${mark} 時間帯の単位`;
+    await page.goto("/admin/new");
+    await fillBasicSettings(page, title);
+    await reflectPeriod(page, "2099-01-19", "2099-01-19");
+    const day1 = page.getByRole("group", { name: /^実施日1/ });
+    const summary = getSummary(page);
+    const unit = page.getByRole("group", {
+      name: "保護者が希望を選ぶ時間帯の単位",
+    });
+
+    // 初期値は60分。14:00〜17:00 に3つの時間帯、それぞれ3枠。
+    await expect(unit.getByRole("radio", { name: /60分ごと/ })).toBeChecked();
+    await expect(getWindows(day1)).toHaveText([
+      "14:00〜15:003枠",
+      "15:00〜16:003枠",
+      "16:00〜17:003枠",
+    ]);
+    await expect(day1).toContainText("3時間帯・9枠");
+    await expect(summary).toContainText("希望時間帯3個");
+    await expect(summary).toContainText("面談枠9枠");
+    // 最大回答数（5件）より時間帯が少ないことを示す。
+    await expect(summary).toContainText(
+      "希望時間帯が3個のため、保護者が選べる希望は最大3件になります。",
+    );
+
+    // 30分単位：面談（15分）と準備時間（5分）が30分の区切りをまたがないよう、各時間帯に1枠。
+    await unit.getByText("30分ごと").click();
+    await expect(getWindows(day1)).toHaveCount(6);
+    await expect(getWindows(day1).first()).toHaveText("14:00〜14:301枠");
+    await expect(getTimeline(day1)).toHaveText([
+      "14:00",
+      "14:30",
+      "15:00",
+      "15:30",
+      "16:00",
+      "16:30",
+    ]);
+    await expect(summary).toContainText("希望時間帯6個");
+    await expect(summary).toContainText("面談枠6枠");
+
+    // 面談時間より短い単位は選べない（面談は時間帯の中に収める）。
+    await getField(page, "面談時間").fill("45");
+    await page.getByRole("button", { name: "保存する" }).click();
+    await expect(unit).toContainText("面談時間以上にしてください");
+    await getField(page, "面談時間").fill("15");
+    await expect(unit).not.toContainText("面談時間以上にしてください");
+
+    await page.getByRole("button", { name: "保存する" }).click();
+    await expect(page).toHaveURL("/admin");
+    await expect(getCard(page, title)).toContainText("6枠");
+    await getCard(page, title)
+      .getByRole("link", { name: "面談設定", exact: true })
+      .click();
+    await expect(unit.getByRole("radio", { name: /30分ごと/ })).toBeChecked();
+    await expect(getWindows(day1)).toHaveCount(6);
   });
 
   test("画面を開き直すと、保存していない入力は残らない", async ({ page }) => {
@@ -247,7 +317,7 @@ test.describe("面談設定", () => {
 
     await card.getByRole("link", { name: "面談設定", exact: true }).click();
     const summary = getSummary(page);
-    await expect(summary).toContainText("対象4人に対して3枠");
+    await expect(summary).toContainText("対象4人に対して1枠");
     await selectTime(
       page.getByRole("group", { name: /^実施日1/ }),
       "終了",

@@ -62,7 +62,7 @@ export async function runAutoSchedule(
   // 締切前などで調整中でなければ、DB関数が状態の誤りとして拒否する。
   const result =
     schedule.status === "adjusting" && seed
-      ? solveSchedule(toPreferences(schedule.children), seed)
+      ? solveSchedule(toPreferences(schedule.children, schedule.slots), seed)
       : { assignments: [] };
 
   const supabase = await createSessionClient();
@@ -108,7 +108,7 @@ export async function moveChild(
   if (schedule.version !== expectedVersion) {
     return finish("save_manual_assignments", { message: "schedule_changed" });
   }
-  const moves = planMove(schedule.children, childId, toSlotId);
+  const moves = planMove(schedule.children, schedule.slots, childId, toSlotId);
   if (!moves) return INVALID_INPUT;
   if (moves.some((move) => move.isOffPreference) && !isAgreed) {
     return AGREEMENT_REQUIRED;

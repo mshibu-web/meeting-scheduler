@@ -20,7 +20,7 @@ describe("案内文の差し替え", () => {
     expect(renderGuideText(DEFAULT_GUIDE_TEMPLATE, VALUES)).toBe(
       [
         "山田 花子さんの個人面談の日程調整を行います。",
-        "以下の専用URLより、回答期限までに希望日時をご回答ください。",
+        "以下の専用URLより、回答期限までに面談を希望する時間帯をご回答ください。",
         "",
         "回答期限：2027年1月12日(火) 17:00",
         "回答用URL：https://example.com/s#abc",

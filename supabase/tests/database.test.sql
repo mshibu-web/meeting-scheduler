@@ -86,6 +86,22 @@ create function pg_temp.hash_of(p_name text) returns text language sql as $$
   select encode(sha256(convert_to(p_name, 'UTF8')), 'hex')
 $$;
 
+-- 面談枠を、2099年1月18日 14:00〜15:30 の30分単位の希望時間帯に分ける（案件の作成に渡す形）。
+create function pg_temp.windows_of(p_slots jsonb) returns jsonb language sql as $$
+  select coalesce(jsonb_agg(jsonb_build_object(
+    'starts_at', w.starts_at,
+    'ends_at', least(w.starts_at + interval '30 minutes', timestamptz '2099-01-18T15:30:00+09:00'),
+    'slots', w.slots) order by w.starts_at), '[]')
+  from (
+    select
+      timestamptz '2099-01-18T14:00:00+09:00' + floor(extract(epoch from
+        s.starts_at - timestamptz '2099-01-18T14:00:00+09:00') / 1800) * interval '30 minutes' as starts_at,
+      jsonb_agg(jsonb_build_object('starts_at', s.starts_at, 'ends_at', s.ends_at) order by s.starts_at) as slots
+    from jsonb_to_recordset(p_slots) as s (starts_at timestamptz, ends_at timestamptz)
+    group by 1
+  ) w
+$$;
+
 ------------------------------------------------------------------------------
 -- 1. 権限（全テーブル × 全ロール、全関数 × 全ロール）
 ------------------------------------------------------------------------------
@@ -190,20 +206,23 @@ declare
   v_settings jsonb := jsonb_build_object(
     'title', 'テスト面談', 'class_name', 'テスト組',
     'answer_deadline', '2099-01-12T17:00:00+09:00',
-    'meeting_minutes', 15, 'buffer_minutes', 5,
+    'meeting_minutes', 15, 'buffer_minutes', 5, 'choice_window_minutes', 30,
     'max_choices', 2, 'required_choices', 1,
-    'days', '[{"date":"2099-01-18","start_time":"14:00","end_time":"15:00","breaks":[{"start_time":"14:55","end_time":"15:00"}]}]'::jsonb,
-    'slots', '[
+    'days', '[{"date":"2099-01-18","start_time":"14:00","end_time":"15:30","breaks":[{"start_time":"15:25","end_time":"15:30"}]}]'::jsonb,
+    -- 30分単位の希望時間帯（14:00・14:30・15:00）に、面談枠が1つずつ収まる。
+    'windows', pg_temp.windows_of('[
       {"starts_at":"2099-01-18T14:00:00+09:00","ends_at":"2099-01-18T14:15:00+09:00"},
-      {"starts_at":"2099-01-18T14:20:00+09:00","ends_at":"2099-01-18T14:35:00+09:00"},
-      {"starts_at":"2099-01-18T14:40:00+09:00","ends_at":"2099-01-18T14:55:00+09:00"}
-    ]'::jsonb
+      {"starts_at":"2099-01-18T14:30:00+09:00","ends_at":"2099-01-18T14:45:00+09:00"},
+      {"starts_at":"2099-01-18T15:00:00+09:00","ends_at":"2099-01-18T15:15:00+09:00"}
+    ]')
   );
   v_event uuid;
   v_other uuid;       -- 管理者Bの案件
   v_other_slot uuid;
+  v_other_window uuid;
   v_c uuid[];         -- 園児
   v_s uuid[];         -- 枠
+  v_w uuid[];         -- 希望時間帯（枠と同じ順。1つの時間帯に枠が1つ）
   v_version integer;
   v_seed text;
   v_sql text;
@@ -219,11 +238,17 @@ begin
   v_other := pg_temp.run_as('authenticated', b, format('select public.create_event(%L)', v_settings));
   select array_agg(s.id order by s.starts_at) into v_s from public.slots s where s.event_id = v_event;
   select s.id into v_other_slot from public.slots s where s.event_id = v_other limit 1;
+  select array_agg(w.id order by w.starts_at) into v_w from public.choice_windows w where w.event_id = v_event;
+  select w.id into v_other_window from public.choice_windows w where w.event_id = v_other limit 1;
   perform pg_temp.expect('枠の数', cardinality(v_s)::text, '3');
+  perform pg_temp.expect('希望時間帯の数', cardinality(v_w)::text, '3');
+  perform pg_temp.expect('枠は属する時間帯の中', (
+    select bool_and(s.starts_at >= w.starts_at and s.ends_at <= w.ends_at)::text
+    from public.slots s join public.choice_windows w on w.id = s.window_id where s.event_id = v_event), 'true');
   perform pg_temp.expect('放置時の自動終了',
     (select (e.auto_end_at = '2099-02-17T00:00:00+09:00')::text from public.events e where e.id = v_event), 'true');
 
-  -- 設定と矛盾する枠は保存できない（長さ・時間帯の外・準備時間の不足・重なり・過去の日付）
+  -- 設定と矛盾する枠は保存できない（長さ・希望時間帯の区切りをまたぐ・準備時間の不足・重なり・過去の日付）
   foreach v_sql in array array[
     '[{"starts_at":"2099-01-18T14:00:00+09:00","ends_at":"2099-01-18T14:20:00+09:00"}]',
     '[{"starts_at":"2099-01-18T14:50:00+09:00","ends_at":"2099-01-18T15:05:00+09:00"}]',
@@ -235,16 +260,55 @@ begin
   ] loop
     perform pg_temp.expect('矛盾する枠 ' || v_sql,
       pg_temp.error_as('authenticated', a, format('select public.create_event(%L)',
-        v_settings || jsonb_build_object('slots', v_sql::jsonb))),
+        v_settings || jsonb_build_object('windows', pg_temp.windows_of(v_sql::jsonb)))),
       'invalid_settings');
   end loop;
 
+  -- 希望時間帯は、実施日の開始時刻からの区切りにあり、面談枠が1つ以上あり、単位は30分・60分で
+  -- 面談時間以上。区切りに合わない・終わりが違う・枠がない時間帯は保存できない。
+  foreach v_sql in array array[
+    '[{"starts_at":"2099-01-18T14:10:00+09:00","ends_at":"2099-01-18T14:40:00+09:00",
+       "slots":[{"starts_at":"2099-01-18T14:10:00+09:00","ends_at":"2099-01-18T14:25:00+09:00"}]}]',
+    '[{"starts_at":"2099-01-18T14:00:00+09:00","ends_at":"2099-01-18T14:45:00+09:00",
+       "slots":[{"starts_at":"2099-01-18T14:00:00+09:00","ends_at":"2099-01-18T14:15:00+09:00"}]}]',
+    '[{"starts_at":"2099-01-18T14:00:00+09:00","ends_at":"2099-01-18T14:30:00+09:00",
+       "slots":[{"starts_at":"2099-01-18T14:00:00+09:00","ends_at":"2099-01-18T14:15:00+09:00"}]},
+      {"starts_at":"2099-01-18T14:30:00+09:00","ends_at":"2099-01-18T15:00:00+09:00","slots":[]}]'
+  ] loop
+    perform pg_temp.expect('矛盾する時間帯 ' || v_sql,
+      pg_temp.error_as('authenticated', a, format('select public.create_event(%L)',
+        v_settings || jsonb_build_object('windows', v_sql::jsonb))),
+      'invalid_settings');
+  end loop;
+  foreach v_sql in array array[
+    '{"choice_window_minutes": 45}', '{"choice_window_minutes": null}',
+    '{"meeting_minutes": 45, "buffer_minutes": 0, "windows": []}'
+  ] loop
+    perform pg_temp.expect('希望時間帯の単位 ' || v_sql, pg_temp.error_as('authenticated', a,
+      format('select public.create_event(%L)', v_settings || v_sql::jsonb)), 'invalid_settings');
+  end loop;
+  perform pg_temp.expect('必須の希望数が時間帯の数より多い', pg_temp.error_as('authenticated', a,
+    format('select public.create_event(%L)', v_settings || '{"max_choices": 5, "required_choices": 4}')),
+    'not_enough_windows');
+  perform pg_temp.expect('必須の希望数と時間帯の数が同じ', pg_temp.error_as('authenticated', a,
+    format('select public.create_event(%L)', v_settings || '{"max_choices": 5, "required_choices": 3}')), 'ok');
+  -- 60分単位なら、14:00〜15:00 に3枠、端数の 15:00〜15:30 に1枠が収まる。
+  perform pg_temp.expect('60分単位', pg_temp.error_as('authenticated', a, format('select public.create_event(%L)',
+    v_settings || '{"choice_window_minutes": 60, "windows": [
+      {"starts_at":"2099-01-18T14:00:00+09:00","ends_at":"2099-01-18T15:00:00+09:00","slots":[
+        {"starts_at":"2099-01-18T14:00:00+09:00","ends_at":"2099-01-18T14:15:00+09:00"},
+        {"starts_at":"2099-01-18T14:20:00+09:00","ends_at":"2099-01-18T14:35:00+09:00"},
+        {"starts_at":"2099-01-18T14:40:00+09:00","ends_at":"2099-01-18T14:55:00+09:00"}]},
+      {"starts_at":"2099-01-18T15:00:00+09:00","ends_at":"2099-01-18T15:30:00+09:00","slots":[
+        {"starts_at":"2099-01-18T15:00:00+09:00","ends_at":"2099-01-18T15:15:00+09:00"}]}
+    ]}')), 'ok');
+
   -- 準備時間0分なら、すき間なく並ぶ枠を保存できる。
   perform pg_temp.expect('準備時間0分', pg_temp.error_as('authenticated', a, format('select public.create_event(%L)',
-    v_settings || '{"buffer_minutes": 0, "slots": [
+    v_settings || jsonb_build_object('buffer_minutes', 0, 'windows', pg_temp.windows_of('[
       {"starts_at":"2099-01-18T14:00:00+09:00","ends_at":"2099-01-18T14:15:00+09:00"},
       {"starts_at":"2099-01-18T14:15:00+09:00","ends_at":"2099-01-18T14:30:00+09:00"}
-    ]}')), 'ok');
+    ]')))), 'ok');
 
   -- 名簿
   perform pg_temp.run_as('authenticated', a, format(
@@ -325,7 +389,7 @@ begin
     (select (guide_template is null)::text from public.events where id = v_event), 'true');
 
   perform pg_temp.expect('準備中のURLでは回答を受け付けない', pg_temp.error_as('service_role', null,
-    format('select public.submit_response(%L, %L)', pg_temp.hash_of('テスト園児01'), format('{%s}', v_s[1]))),
+    format('select public.submit_response(%L, %L)', pg_temp.hash_of('テスト園児01'), format('{%s}', v_w[1]))),
     'link_unavailable');
 
   -- 他人の案件・園児は、読めず、どの関数でも操作できない。
@@ -333,6 +397,7 @@ begin
     'select (select count(*) from public.events where id = %1$L)'
     || ' + (select count(*) from public.children where event_id = %1$L)'
     || ' + (select count(*) from public.slots where event_id = %1$L)'
+    || ' + (select count(*) from public.choice_windows where event_id = %1$L)'
     || ' + (select count(id) from public.access_links where event_id = %1$L)', v_event)), '0');
   foreach v_sql in array array[
     format('select public.update_event_settings(%L, %L)', v_event, v_settings),
@@ -396,7 +461,7 @@ begin
 
   -- 受付開始。以後、設定は変えられない。
   perform pg_temp.expect('枠が足りない開始', pg_temp.error_as('authenticated', a, format(
-    'select public.start_collecting(public.create_event(%L))', v_settings || '{"slots":[]}')), 'not_enough_slots');
+    'select public.start_collecting(public.create_event(%L))', v_settings || '{"windows":[]}')), 'not_enough_slots');
   perform pg_temp.run_as('authenticated', a, format('select public.start_collecting(%L)', v_event));
   perform pg_temp.expect('受付後の設定変更', pg_temp.error_as('authenticated', a,
     format('select public.update_event_settings(%L, %L)', v_event, v_settings)), 'invalid_status');
@@ -418,29 +483,30 @@ begin
   perform pg_temp.expect('存在しないURL', pg_temp.run_as('service_role', null,
     format('select public.get_survey(%L)', pg_temp.hash_of('存在しない'))), null);
 
-  -- 保護者の回答：件数・重複・他の案件の枠を拒否する。
+  -- 保護者の回答：件数・重複・他の案件の時間帯・面談枠のID を拒否する。
   foreach v_sql in array array[
-    '{}', format('{%s,%s,%s}', v_s[1], v_s[2], v_s[3])
+    '{}', format('{%s,%s,%s}', v_w[1], v_w[2], v_w[3])
   ] loop
     perform pg_temp.expect('希望の件数 ' || v_sql, pg_temp.error_as('service_role', null,
       format('select public.submit_response(%L, %L)', pg_temp.hash_of('テスト園児01'), v_sql)), 'invalid_choice_count');
   end loop;
   foreach v_sql in array array[
-    format('{%s,%s}', v_s[1], v_s[1]), format('{%s}', v_other_slot), format('{%s,NULL}', v_s[1])
+    format('{%s,%s}', v_w[1], v_w[1]), format('{%s}', v_other_window), format('{%s,NULL}', v_w[1]),
+    format('{%s}', v_s[1])
   ] loop
     perform pg_temp.expect('希望の内容 ' || v_sql, pg_temp.error_as('service_role', null,
       format('select public.submit_response(%L, %L)', pg_temp.hash_of('テスト園児01'), v_sql)), 'invalid_choices');
   end loop;
 
-  -- 園児01は枠1→枠2、園児02は枠1を希望。01は送り直して置き換える。
-  foreach v_sql in array array[format('{%s}', v_s[3]), format('{%s,%s}', v_s[1], v_s[2])] loop
+  -- 園児01は時間帯1→時間帯2、園児02は時間帯1を希望。01は送り直して置き換える。
+  foreach v_sql in array array[format('{%s}', v_w[3]), format('{%s,%s}', v_w[1], v_w[2])] loop
     perform pg_temp.run_as('service_role', null,
       format('select public.submit_response(%L, %L)', pg_temp.hash_of('テスト園児01'), v_sql));
   end loop;
   perform pg_temp.run_as('service_role', null,
-    format('select public.submit_response(%L, %L)', pg_temp.hash_of('テスト園児02'), format('{%s}', v_s[1])));
+    format('select public.submit_response(%L, %L)', pg_temp.hash_of('テスト園児02'), format('{%s}', v_w[1])));
   perform pg_temp.expect('送り直した回答', (
-    select string_agg(array_position(v_s, r.slot_id)::text, ',' order by r.rank)
+    select string_agg(array_position(v_w, r.window_id)::text, ',' order by r.rank)
     from public.response_choices r where r.child_id = v_c[1]), '1,2');
 
   -- URLの再発行：旧URLは使えず、新URLは使え、回答は残る。
@@ -450,7 +516,7 @@ begin
   perform pg_temp.expect('旧URLの閲覧', pg_temp.run_as('service_role', null,
     format('select public.get_survey(%L)', pg_temp.hash_of('テスト園児01'))), null);
   perform pg_temp.expect('旧URLの回答', pg_temp.error_as('service_role', null,
-    format('select public.submit_response(%L, %L)', pg_temp.hash_of('テスト園児01'), format('{%s}', v_s[1]))), 'link_unavailable');
+    format('select public.submit_response(%L, %L)', pg_temp.hash_of('テスト園児01'), format('{%s}', v_w[1]))), 'link_unavailable');
   v_survey := pg_temp.run_as('service_role', null, format('select public.get_survey(%L)', pg_temp.hash_of('新01')));
   perform pg_temp.expect('新URLの回答', jsonb_array_length(v_survey -> 'choices')::text, '2');
   perform pg_temp.expect('再発行すると未配布に戻る', (
@@ -466,10 +532,10 @@ begin
   -- 締切後（時刻は変えられないため、締切を過去にする）
   update public.events e set answer_deadline = '2020-01-01T00:00:00Z' where e.id = v_event;
   perform pg_temp.expect('締切後の回答', pg_temp.error_as('service_role', null,
-    format('select public.submit_response(%L, %L)', pg_temp.hash_of('新01'), format('{%s}', v_s[1]))), 'deadline_passed');
+    format('select public.submit_response(%L, %L)', pg_temp.hash_of('新01'), format('{%s}', v_w[1]))), 'deadline_passed');
   v_survey := pg_temp.run_as('service_role', null, format('select public.get_survey(%L)', pg_temp.hash_of('新01')));
   perform pg_temp.expect('締切後の表示', v_survey ->> 'view', 'closed');
-  perform pg_temp.expect('締切後は枠を返さない', jsonb_array_length(v_survey -> 'slots')::text, '0');
+  perform pg_temp.expect('締切後は時間帯を返さない', jsonb_array_length(v_survey -> 'windows')::text, '0');
 
   -- 調整
   perform pg_temp.run_as('authenticated', a, format('select public.start_adjusting(%L)', v_event));
@@ -532,7 +598,7 @@ begin
     format('select public.rename_child(%L, ''x'')', v_c[1])), 'event_ended');
   -- 施設間の分離：案件に関連するすべてのテーブルで、自分には見え、別の施設には見えない。
   foreach v_table in array array[
-    'event_days', 'event_breaks', 'slots', 'children', 'access_links',
+    'event_days', 'event_breaks', 'choice_windows', 'slots', 'children', 'access_links',
     'responses', 'response_choices', 'assignments', 'adjustment_runs'
   ] loop
     v_sql := format('select count(event_id) > 0 from public.%I where event_id = %L', v_table, v_event);
@@ -554,7 +620,7 @@ declare
   a constant uuid := '00000000-0000-4000-8000-0000000000a1';
   v_event uuid;
   v_child uuid;
-  v_slot uuid;
+  v_window uuid;
   v_status text;
   v_hash text;
 begin
@@ -563,12 +629,14 @@ begin
     v_event := pg_temp.run_as('authenticated', a, $sql$
       select public.create_event('{
         "title": "テスト面談", "class_name": "テスト組", "answer_deadline": "2099-01-12T17:00:00+09:00",
-        "meeting_minutes": 15, "buffer_minutes": 0, "max_choices": 1, "required_choices": 1,
+        "meeting_minutes": 15, "buffer_minutes": 0, "choice_window_minutes": 60,
+        "max_choices": 1, "required_choices": 1,
         "days": [{"date":"2099-01-18","start_time":"14:00","end_time":"15:00","breaks":[]}],
-        "slots": [{"starts_at":"2099-01-18T14:00:00+09:00","ends_at":"2099-01-18T14:15:00+09:00"}]
+        "windows": [{"starts_at":"2099-01-18T14:00:00+09:00","ends_at":"2099-01-18T15:00:00+09:00",
+          "slots": [{"starts_at":"2099-01-18T14:00:00+09:00","ends_at":"2099-01-18T14:15:00+09:00"}]}]
       }')
     $sql$);
-    select s.id into v_slot from public.slots s where s.event_id = v_event;
+    select w.id into v_window from public.choice_windows w where w.event_id = v_event;
     perform pg_temp.run_as('authenticated', a, format('select public.add_children(%L, array[''テスト園児21''])', v_event));
     select c.id into v_child from public.children c where c.event_id = v_event;
     perform pg_temp.run_as('authenticated', a, format('select public.issue_access_links(%L, %L)', v_event,
@@ -598,7 +666,7 @@ begin
     perform pg_temp.expect('中止後の閲覧 ' || v_status, pg_temp.run_as('service_role', null,
       format('select public.get_survey(%L)', v_hash)), null);
     perform pg_temp.expect('中止後の回答 ' || v_status, pg_temp.error_as('service_role', null,
-      format('select public.submit_response(%L, %L)', v_hash, format('{%s}', v_slot))), 'link_unavailable');
+      format('select public.submit_response(%L, %L)', v_hash, format('{%s}', v_window))), 'link_unavailable');
     perform pg_temp.expect('中止後のURL発行 ' || v_status, pg_temp.error_as('authenticated', a,
       format('select public.issue_access_links(%L, ''[]'')', v_event)), 'event_ended');
     perform pg_temp.expect('中止から30日後に削除 ' || v_status, (
@@ -621,6 +689,86 @@ begin
     v_result := '拒否';
   end;
   perform pg_temp.expect('案件が残る管理者の削除', v_result, '拒否');
+end
+$test$;
+
+------------------------------------------------------------------------------
+-- 3-2. 希望時間帯の中の枠：希望順位は時間帯の順位で、時間帯の外は希望外（管理者Aの新しい案件）
+------------------------------------------------------------------------------
+
+do $test$
+declare
+  a constant uuid := '00000000-0000-4000-8000-0000000000a1';
+  v_event uuid;
+  v_c uuid[];
+  v_s uuid[];
+  v_w uuid[];
+  v_version integer;
+  v_sql text := 'select public.save_manual_assignments(%L, %s, %L)';
+begin
+  -- 60分単位：14時台（枠1〜3）と15時台（枠4〜6）。
+  v_event := pg_temp.run_as('authenticated', a, $sql$
+    select public.create_event('{
+      "title": "テスト面談", "class_name": "テスト組", "answer_deadline": "2099-01-12T17:00:00+09:00",
+      "meeting_minutes": 15, "buffer_minutes": 5, "choice_window_minutes": 60,
+      "max_choices": 2, "required_choices": 1,
+      "days": [{"date":"2099-01-18","start_time":"14:00","end_time":"16:00","breaks":[]}],
+      "windows": [
+        {"starts_at":"2099-01-18T14:00:00+09:00","ends_at":"2099-01-18T15:00:00+09:00","slots":[
+          {"starts_at":"2099-01-18T14:00:00+09:00","ends_at":"2099-01-18T14:15:00+09:00"},
+          {"starts_at":"2099-01-18T14:20:00+09:00","ends_at":"2099-01-18T14:35:00+09:00"},
+          {"starts_at":"2099-01-18T14:40:00+09:00","ends_at":"2099-01-18T14:55:00+09:00"}]},
+        {"starts_at":"2099-01-18T15:00:00+09:00","ends_at":"2099-01-18T16:00:00+09:00","slots":[
+          {"starts_at":"2099-01-18T15:00:00+09:00","ends_at":"2099-01-18T15:15:00+09:00"},
+          {"starts_at":"2099-01-18T15:20:00+09:00","ends_at":"2099-01-18T15:35:00+09:00"},
+          {"starts_at":"2099-01-18T15:40:00+09:00","ends_at":"2099-01-18T15:55:00+09:00"}]}
+      ]
+    }')
+  $sql$);
+  select array_agg(s.id order by s.starts_at) into v_s from public.slots s where s.event_id = v_event;
+  select array_agg(w.id order by w.starts_at) into v_w from public.choice_windows w where w.event_id = v_event;
+  perform pg_temp.run_as('authenticated', a,
+    format('select public.add_children(%L, array[''時間帯01'', ''時間帯02''])', v_event));
+  select array_agg(c.id order by c.name) into v_c from public.children c where c.event_id = v_event;
+  perform pg_temp.run_as('authenticated', a, format('select public.issue_access_links(%L, %L)', v_event,
+    (select jsonb_agg(jsonb_build_object('child_id', c.id, 'token_hash', pg_temp.hash_of(c.name)))
+     from public.children c where c.event_id = v_event)));
+  perform pg_temp.run_as('authenticated', a, format('select public.start_collecting(%L)', v_event));
+
+  -- 01は14時台だけ、02は15時台→14時台。
+  perform pg_temp.run_as('service_role', null, format('select public.submit_response(%L, %L)',
+    pg_temp.hash_of('時間帯01'), format('{%s}', v_w[1])));
+  perform pg_temp.run_as('service_role', null, format('select public.submit_response(%L, %L)',
+    pg_temp.hash_of('時間帯02'), format('{%s,%s}', v_w[2], v_w[1])));
+
+  update public.events e set answer_deadline = '2020-01-01T00:00:00Z' where e.id = v_event;
+  perform pg_temp.run_as('authenticated', a, format('select public.start_adjusting(%L)', v_event));
+  select e.schedule_version into v_version from public.events e where e.id = v_event;
+
+  -- 自動調整：希望した時間帯の外の枠は受け付けない。時間帯の中なら、どの枠でもその順位になる。
+  perform pg_temp.expect('時間帯の外への自動割り当て', pg_temp.error_as('authenticated', a, format(
+    'select public.save_auto_schedule(%L, %s, %L, 3)', v_event, v_version,
+    jsonb_build_array(jsonb_build_object('child_id', v_c[1], 'slot_id', v_s[4])))), 'invalid_assignment');
+  v_version := pg_temp.run_as('authenticated', a, format('select public.save_auto_schedule(%L, %s, %L, 3)',
+    v_event, v_version, jsonb_build_array(
+      jsonb_build_object('child_id', v_c[1], 'slot_id', v_s[3]),
+      jsonb_build_object('child_id', v_c[2], 'slot_id', v_s[2]))));
+  perform pg_temp.expect('時間帯の順位で記録する', (
+    select string_agg(x.choice_rank::text, ',' order by x.slot_id = v_s[2])
+    from public.assignments x where x.event_id = v_event), '1,2');
+
+  -- 手動修正：同じ時間帯の別の枠へは合意なしで移れ、時間帯の外へは合意が必要。
+  v_version := pg_temp.run_as('authenticated', a, format(v_sql, v_event, v_version,
+    jsonb_build_array(jsonb_build_object('child_id', v_c[1], 'slot_id', v_s[1]))));
+  perform pg_temp.expect('同じ時間帯の別の枠', (
+    select format('%s:%s', array_position(v_s, x.slot_id), x.choice_rank)
+    from public.assignments x where x.child_id = v_c[1]), '1:1');
+  perform pg_temp.expect('時間帯の外への手動修正', pg_temp.error_as('authenticated', a, format(v_sql, v_event, v_version,
+    jsonb_build_array(jsonb_build_object('child_id', v_c[1], 'slot_id', v_s[5])))), 'agreement_required');
+  v_version := pg_temp.run_as('authenticated', a, format(v_sql, v_event, v_version,
+    jsonb_build_array(jsonb_build_object('child_id', v_c[2], 'slot_id', v_s[6]))));
+  perform pg_temp.expect('第1希望の時間帯へ移る', (
+    select x.choice_rank::text from public.assignments x where x.child_id = v_c[2]), '1');
 end
 $test$;
 
@@ -675,6 +823,7 @@ begin
     select (select count(*) from public.events e where e.id = v_event)
       + (select count(*) from public.children c where c.event_id = v_event)
       + (select count(*) from public.slots s where s.event_id = v_event)
+      + (select count(*) from public.choice_windows w where w.event_id = v_event)
       + (select count(*) from public.access_links l where l.event_id = v_event))::text, '0');
   perform pg_temp.expect('期限前の案件は残る', (
     select (count(*) > 0)::text from public.events e

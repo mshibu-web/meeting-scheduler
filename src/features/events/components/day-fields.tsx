@@ -4,7 +4,11 @@ import { StatusLine } from "@/components/ui/status-line";
 import { TimeSelect } from "@/components/ui/time-select";
 import { fromJst, isValidDate } from "@/domain/datetime/jst";
 import { findBreaksOutsideDay, isBlankRange } from "@/domain/slots/settings";
-import { countSlots, type TimelineItem } from "@/domain/slots/timeline";
+import {
+  countSlots,
+  countWindows,
+  type TimelineItem,
+} from "@/domain/slots/timeline";
 import { formatDate } from "@/lib/format";
 import type { EventSettingsInput } from "../schema";
 import { DayTimeline } from "./day-timeline";
@@ -23,7 +27,7 @@ type DayFieldsProps = {
   onRemove: () => void;
 };
 
-/** 1日分の日付・時間帯・除外時間と、そこからできる面談枠。 */
+/** 1日分の日付・時間帯・除外時間と、そこからできる希望時間帯と面談枠。 */
 export function DayFields({
   number,
   day,
@@ -43,11 +47,15 @@ export function DayFields({
         実施日{number}
         {isValidDate(day.date) && `　${formatDate(fromJst(day.date))}`}
         {timeline && (
-          <span className="ml-3 text-primary">{countSlots(timeline)}枠</span>
+          <span className="ml-3 text-primary">
+            {countWindows(timeline)}時間帯・{countSlots(timeline)}枠
+          </span>
         )}
       </legend>
       <div className="flex flex-col gap-2">
-        <StatusLine message={feedback}>面談枠の開始時刻</StatusLine>
+        <StatusLine message={feedback}>
+          希望時間帯と、面談枠の開始時刻
+        </StatusLine>
         <DayTimeline items={timeline} />
       </div>
 

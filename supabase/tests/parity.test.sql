@@ -80,7 +80,24 @@ declare
     { "meeting": 15, "buffer": 5, "days": [["2099-02-30", "14:00", "17:00"]], "breaks": [], "expected": false },
     { "meeting": 15, "buffer": 5, "days": [["2099-01-18", "14:00", "15:00"], ["2099-01-18", "16:00", "17:00"]], "breaks": [], "expected": false },
     { "meeting": 15, "buffer": 5, "days": [["2099-01-18", "14:00", "17:00"]], "breaks": [["15:30", "15:00"]], "expected": false },
-    { "meeting": 15, "buffer": 5, "days": [["2099-01-18", "14:00", "17:00"]], "breaks": [["15:00", "15:02"]], "expected": false }
+    { "meeting": 15, "buffer": 5, "days": [["2099-01-18", "14:00", "17:00"]], "breaks": [["15:00", "15:02"]], "expected": false },
+    { "meeting": 15, "buffer": 5, "window": 30, "days": [["2099-01-18", "14:00", "17:00"]], "breaks": [], "expected": true },
+    { "meeting": 30, "buffer": 5, "window": 30, "days": [["2099-01-18", "14:00", "17:00"]], "breaks": [], "expected": true },
+    { "meeting": 60, "buffer": 0, "window": 60, "days": [["2099-01-18", "14:00", "17:00"]], "breaks": [], "expected": true },
+    { "meeting": 45, "buffer": 5, "window": 30, "days": [["2099-01-18", "14:00", "17:00"]], "breaks": [], "expected": false },
+    { "meeting": 65, "buffer": 5, "window": 60, "days": [["2099-01-18", "14:00", "17:00"]], "breaks": [], "expected": false },
+    { "meeting": 15, "buffer": 5, "window": 45, "days": [["2099-01-18", "14:00", "17:00"]], "breaks": [], "expected": false },
+    { "meeting": 15, "buffer": 5, "window": 0, "days": [["2099-01-18", "14:00", "17:00"]], "breaks": [], "expected": false }
+  ],
+  "requiredChoices": [
+    { "window": 60, "days": [["2099-01-18", "14:00", "17:00"]], "required": 3, "expected": true },
+    { "window": 60, "days": [["2099-01-18", "14:00", "17:00"]], "required": 4, "expected": false },
+    { "window": 30, "days": [["2099-01-18", "14:00", "15:00"]], "required": 2, "expected": true },
+    { "window": 30, "days": [["2099-01-18", "14:00", "15:00"]], "required": 3, "expected": false },
+    { "window": 60, "days": [["2099-01-18", "14:00", "15:30"]], "required": 2, "expected": true },
+    { "window": 60, "days": [["2099-01-18", "14:00", "15:30"]], "required": 3, "expected": false },
+    { "window": 60, "days": [["2099-01-18", "14:00", "15:00"], ["2099-01-19", "14:00", "15:00"]], "required": 2, "expected": true },
+    { "window": 60, "days": [["2099-01-18", "14:00", "15:00"], ["2099-01-19", "14:00", "15:00"]], "required": 3, "expected": false }
   ]
 }
 $json$;
@@ -131,10 +148,11 @@ begin
   for v_case in select * from jsonb_array_elements(v_cases -> 'deadline') loop
     v_settings := jsonb_build_object(
       'title', 'テスト面談', 'class_name', 'テスト組', 'max_choices', 1, 'required_choices', 1,
-      'meeting_minutes', 15, 'buffer_minutes', 5,
+      'meeting_minutes', 15, 'buffer_minutes', 5, 'choice_window_minutes', 60,
       'answer_deadline', v_case ->> 'deadline',
       'days', '[{"date":"2099-01-18","start_time":"14:00","end_time":"17:00","breaks":[]}]'::jsonb,
-      'slots', '[{"starts_at":"2099-01-18T14:00:00+09:00","ends_at":"2099-01-18T14:15:00+09:00"}]'::jsonb
+      'windows', '[{"starts_at":"2099-01-18T14:00:00+09:00","ends_at":"2099-01-18T15:00:00+09:00",
+        "slots":[{"starts_at":"2099-01-18T14:00:00+09:00","ends_at":"2099-01-18T14:15:00+09:00"}]}]'::jsonb
     );
     begin
       perform public.create_event(v_settings);
@@ -149,8 +167,10 @@ begin
     v_settings := jsonb_build_object(
       'title', 'テスト面談', 'class_name', 'テスト組', 'max_choices', 1, 'required_choices', 1,
       'meeting_minutes', v_case -> 'meeting', 'buffer_minutes', v_case -> 'buffer',
+      -- 希望時間帯の単位がない例は60分（アプリ側も同じ）
+      'choice_window_minutes', coalesce(v_case -> 'window', '60'),
       'answer_deadline', '2099-01-12T17:00:00+09:00',
-      'slots', '[]'::jsonb,
+      'windows', '[]'::jsonb,
       -- 除外時間は、すべての実施日に同じものを付ける。
       'days', (
         select jsonb_agg(jsonb_build_object(
@@ -172,6 +192,49 @@ begin
       v_actual := case sqlerrm when 'invalid_settings' then 'false' else sqlerrm end;
     end;
     assert v_actual = v_case ->> 'expected', format('settings: %s -> %s', v_case, v_actual);
+  end loop;
+
+  -- 必須回答数と希望時間帯の数。時間帯は、各日の開始時刻から単位ごとに区切り（最後は終了時刻まで）、
+  -- それぞれの初めに面談枠（15分）を1つ置く（アプリ側の生成と同じ数になる例だけを使う）。
+  for v_case in select * from jsonb_array_elements(v_cases -> 'requiredChoices') loop
+    v_settings := jsonb_build_object(
+      'title', 'テスト面談', 'class_name', 'テスト組',
+      'max_choices', 5, 'required_choices', v_case -> 'required',
+      'meeting_minutes', 15, 'buffer_minutes', 5,
+      'choice_window_minutes', v_case -> 'window',
+      'answer_deadline', '2099-01-12T17:00:00+09:00',
+      'days', (
+        select jsonb_agg(jsonb_build_object(
+          'date', d -> 0, 'start_time', d -> 1, 'end_time', d -> 2, 'breaks', '[]'::jsonb
+        ))
+        from jsonb_array_elements(v_case -> 'days') as d
+      ),
+      'windows', (
+        select jsonb_agg(jsonb_build_object(
+          'starts_at', w.starts_at,
+          'ends_at', least(w.starts_at + make_interval(mins => (v_case ->> 'window')::integer), w.day_end),
+          'slots', jsonb_build_array(jsonb_build_object(
+            'starts_at', w.starts_at, 'ends_at', w.starts_at + interval '15 minutes'))
+        ) order by w.starts_at)
+        from jsonb_array_elements(v_case -> 'days') as d
+        cross join lateral (
+          select
+            ((d ->> 0)::date + (d ->> 2)::time) at time zone 'Asia/Tokyo' as day_end,
+            generate_series(
+              ((d ->> 0)::date + (d ->> 1)::time) at time zone 'Asia/Tokyo',
+              ((d ->> 0)::date + (d ->> 2)::time) at time zone 'Asia/Tokyo' - interval '1 minute',
+              make_interval(mins => (v_case ->> 'window')::integer)
+            ) as starts_at
+        ) w
+      )
+    );
+    begin
+      perform public.create_event(v_settings);
+      v_actual := 'true';
+    exception when raise_exception then
+      v_actual := case sqlerrm when 'not_enough_windows' then 'false' else sqlerrm end;
+    end;
+    assert v_actual = v_case ->> 'expected', format('requiredChoices: %s -> %s', v_case, v_actual);
   end loop;
 end
 $test$;

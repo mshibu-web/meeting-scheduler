@@ -15,15 +15,16 @@ const surveySchema = z.object({
   class_name: z.string(),
   view: z.enum(["open", "closed", "confirmed"]),
   answer_deadline: z.iso.datetime({ offset: true }),
+  meeting_minutes: z.number().int(),
   max_choices: z.number().int(),
   required_choices: z.number().int(),
-  slots: z.array(z.object({ id: z.uuid(), ...timeRangeSchema })),
-  choices: z.array(z.object({ slot_id: z.uuid(), ...timeRangeSchema })),
+  windows: z.array(z.object({ id: z.uuid(), ...timeRangeSchema })),
+  choices: z.array(z.object({ window_id: z.uuid(), ...timeRangeSchema })),
   meeting: z.object(timeRangeSchema).nullable(),
 });
 
-/** 面談枠（開始・終了の時刻）。 */
-export type SurveySlot = { id: string; startsAt: Date; endsAt: Date };
+/** 希望時間帯（開始・終了の時刻）。時間帯ごとの面談枠の数は、保護者には見せない。 */
+export type SurveyWindow = { id: string; startsAt: Date; endsAt: Date };
 
 /** 保護者の画面に出す、その園児の情報。 */
 export type Survey = {
@@ -34,16 +35,18 @@ export type Survey = {
   /** open：回答受付中（締切前）／closed：締切後・調整中／confirmed：日程確定 */
   view: "open" | "closed" | "confirmed";
   answerDeadline: Date;
+  /** 1人あたりの面談時間（分）。時間帯の中で、この長さの面談を決める */
+  meetingMinutes: number;
   /** 選べる希望の数（最大・必須） */
   maxChoices: number;
   requiredChoices: number;
-  /** 選べる面談枠（受付中だけ。時刻の順） */
-  slots: SurveySlot[];
+  /** 選べる希望時間帯（受付中だけ。時刻の順） */
+  windows: SurveyWindow[];
   /** 今の回答（第1希望から順。未回答なら空） */
-  choices: SurveySlot[];
+  choices: SurveyWindow[];
   hasAnswered: boolean;
   /** 確定した面談の日時（日程確定で、割り当てがある場合だけ） */
-  meeting: Omit<SurveySlot, "id"> | null;
+  meeting: Omit<SurveyWindow, "id"> | null;
 };
 
 /**
@@ -75,11 +78,12 @@ export async function findSurvey(token: string): Promise<Survey | null> {
     className: parsed.class_name,
     view: parsed.view,
     answerDeadline: new Date(parsed.answer_deadline),
+    meetingMinutes: parsed.meeting_minutes,
     maxChoices: parsed.max_choices,
     requiredChoices: parsed.required_choices,
-    slots: parsed.slots.map(({ id, ...range }) => toSlot(id, range)),
-    choices: parsed.choices.map(({ slot_id, ...range }) =>
-      toSlot(slot_id, range),
+    windows: parsed.windows.map(({ id, ...range }) => toWindow(id, range)),
+    choices: parsed.choices.map(({ window_id, ...range }) =>
+      toWindow(window_id, range),
     ),
     hasAnswered: parsed.choices.length > 0,
     meeting: parsed.meeting && {
@@ -89,10 +93,10 @@ export async function findSurvey(token: string): Promise<Survey | null> {
   };
 }
 
-function toSlot(
+function toWindow(
   id: string,
   range: { starts_at: string; ends_at: string },
-): SurveySlot {
+): SurveyWindow {
   return {
     id,
     startsAt: new Date(range.starts_at),

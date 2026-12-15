@@ -9,11 +9,13 @@ import {
   countSelectableChoices,
   toggleChoice,
 } from "../choices";
-import type { SurveySlot } from "../queries";
+import type { SurveyWindow } from "../queries";
 
-type SlotPickerProps = {
-  slots: SurveySlot[];
-  /** 選んだ枠のID（第1希望から順） */
+type WindowPickerProps = {
+  windows: SurveyWindow[];
+  /** 1人あたりの面談時間（分） */
+  meetingMinutes: number;
+  /** 選んだ時間帯のID（第1希望から順） */
   selected: string[];
   maxChoices: number;
   requiredChoices: number;
@@ -22,19 +24,20 @@ type SlotPickerProps = {
 };
 
 /**
- * 希望日時を選ぶ（スマホで押しやすいよう、日付ごとに時刻のボタンを並べる）。
+ * 希望時間帯を選ぶ（スマホで押しやすいよう、日付ごとに時間帯のボタンを並べる）。
  * 押した順に第1希望・第2希望…とし、もう一度押すと外して繰り上げる。
  */
-export function SlotPicker({
-  slots,
+export function WindowPicker({
+  windows,
+  meetingMinutes,
   selected,
   maxChoices,
   requiredChoices,
   onChange,
   onNext,
-}: SlotPickerProps) {
-  // 枠が最大の希望数より少ない案件では、枠の数までしか選べない。
-  const limit = countSelectableChoices(maxChoices, slots.length);
+}: WindowPickerProps) {
+  // 時間帯が最大の希望数より少ない案件では、時間帯の数までしか選べない。
+  const limit = countSelectableChoices(maxChoices, windows.length);
   const remaining = countRemainingRequired(selected.length, requiredChoices);
   // 読み込み前に押しても選べないため、読み込みが終わるまで押せなくする（ほかのボタンと同じ）。
   const hydrated = useHydrated();
@@ -43,9 +46,13 @@ export function SlotPicker({
   return (
     <>
       <p>
-        希望する日時を、
+        面談を希望する時間帯を、
         <span className="font-bold">希望の高い順に</span>
         押してください。もう一度押すと外せます。
+      </p>
+      <p className="text-sm">
+        面談（{meetingMinutes}
+        分）は、選んだ時間帯の中で行います。開始時刻は、日程が決まったときにお知らせします。
       </p>
       <p className="flex flex-wrap gap-2 text-sm font-bold">
         <span className="rounded-full bg-primary-soft px-3 py-1">
@@ -55,22 +62,22 @@ export function SlotPicker({
           最大 {limit}件
         </span>
       </p>
-      {groupByJstDate(slots).map(({ date, slots: daySlots }) => (
-        <section key={date} aria-label={formatDate(daySlots[0]!.startsAt)}>
+      {groupByJstDate(windows).map(({ date, slots: dayWindows }) => (
+        <section key={date} aria-label={formatDate(dayWindows[0]!.startsAt)}>
           <h3 className="mb-2 font-bold">
-            {formatDate(daySlots[0]!.startsAt)}
+            {formatDate(dayWindows[0]!.startsAt)}
           </h3>
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-            {daySlots.map((slot) => {
-              const rank = selected.indexOf(slot.id) + 1;
+            {dayWindows.map((window) => {
+              const rank = selected.indexOf(window.id) + 1;
               return (
-                <SlotButton
-                  key={slot.id}
-                  slot={slot}
+                <WindowButton
+                  key={window.id}
+                  window={window}
                   rank={rank}
                   disabled={!hydrated || (rank === 0 && isFull)}
                   onClick={() =>
-                    onChange(toggleChoice(selected, slot.id, limit))
+                    onChange(toggleChoice(selected, window.id, limit))
                   }
                 />
               );
@@ -102,25 +109,25 @@ export function SlotPicker({
   );
 }
 
-function SlotButton({
-  slot,
+function WindowButton({
+  window,
   rank,
   disabled,
   onClick,
 }: {
-  slot: SurveySlot;
+  window: SurveyWindow;
   /** 第何希望か（選んでいなければ 0） */
   rank: number;
   disabled: boolean;
   onClick: () => void;
 }) {
-  const time = formatTimeRange(slot);
+  const time = formatTimeRange(window);
   const isSelected = rank > 0;
   return (
     <button
       type="button"
       aria-pressed={isSelected}
-      aria-label={`${formatDate(slot.startsAt)} ${time}${isSelected ? ` 第${rank}希望` : ""}`}
+      aria-label={`${formatDate(window.startsAt)} ${time}${isSelected ? ` 第${rank}希望` : ""}`}
       disabled={disabled}
       onClick={onClick}
       className={`flex min-h-14 flex-col items-center justify-center rounded-lg border-2 px-2 py-1 font-bold tabular-nums focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-primary ${

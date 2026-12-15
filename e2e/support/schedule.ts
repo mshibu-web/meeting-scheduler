@@ -20,21 +20,19 @@ const SETUP_MARGIN = 90 * 1000;
 /** 締切までの待ち時間も含めた、テストの制限時間 */
 export const CLOSED_EVENT_TIMEOUT = 10 * 60 * 1000;
 
-/** 2099-01-19（月）14:00 から、15分＋準備5分の枠を count 個。 */
-export function slotTimes(count: number) {
-  return Array.from({ length: count }, (_, index) => {
-    const start = 14 * 60 + index * 20;
-    const time = (minutes: number) =>
-      `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
-    return { start: time(start), end: time(start + 15) };
-  });
-}
+/** "HH:MM" の時刻 */
+const toTime = (minutes: number) =>
+  `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
 
 type ClosedEventOptions = {
   title: string;
-  /** 園児の名前と、希望する枠の開始時刻（第1希望から順。空なら未回答） */
+  /** 園児の名前と、希望する時間帯の開始時刻（第1希望から順。空なら未回答） */
   children: { name: string; choices: string[] }[];
-  slotCount: number;
+  /**
+   * 2099-01-19（月）14:00 から、30分単位の希望時間帯を windowCount 個作る。
+   * 15分＋準備5分のため、各時間帯の初めに面談枠が1つずつ入る（14:00・14:30・15:00…）。
+   */
+  windowCount: number;
   maxChoices: number;
 };
 
@@ -51,7 +49,6 @@ export async function createClosedEvent(
   const deadline = new Date(
     Math.ceil((Date.now() + SETUP_MARGIN) / FIVE_MINUTES) * FIVE_MINUTES,
   );
-  const times = slotTimes(options.slotCount);
   const { eventId, childIds } = await createEventWithChildren(
     admin,
     options.title,
@@ -59,18 +56,15 @@ export async function createClosedEvent(
     {
       answer_deadline: deadline.toISOString(),
       max_choices: options.maxChoices,
+      choice_window_minutes: 30,
       days: [
         {
           date: "2099-01-19",
-          start_time: times[0]!.start,
-          end_time: times.at(-1)!.end,
+          start_time: "14:00",
+          end_time: toTime(14 * 60 + options.windowCount * 30),
           breaks: [],
         },
       ],
-      slots: times.map(({ start, end }) => ({
-        starts_at: `2099-01-19T${start}:00+09:00`,
-        ends_at: `2099-01-19T${end}:00+09:00`,
-      })),
     },
   );
   const tokens = await Promise.all(

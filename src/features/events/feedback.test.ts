@@ -27,6 +27,7 @@ const settings = (
   answerDeadline: "",
   meetingMinutes: "15",
   bufferMinutes: "5",
+  windowMinutes: "60",
   maxChoices: "5",
   requiredChoices: "3",
   days,
@@ -77,7 +78,7 @@ test("全日にコピーしたときは、日数を伝える", () => {
   expect(getCopyFeedback(settings(invalid), 0)).toBeNull();
 });
 
-test("面談時間・準備時間を変えたときは、合計の枠数を伝える", () => {
+test("面談時間・準備時間・希望時間帯の単位を変えたときは、合計の枠数を伝える", () => {
   const days = [day(), day({ date: "2027-01-19" })];
   const feedback = (changes: Partial<EventSettingsInput>) =>
     getMinutesFeedback(settings(days, changes));
@@ -89,6 +90,10 @@ test("面談時間・準備時間を変えたときは、合計の枠数を伝�
     expect(feedback({ meetingMinutes: value }), value).toBeNull();
   }
   expect(feedback({ bufferMinutes: "" })).toBeNull();
+  // 30分単位では、1つの時間帯に15分の面談が1つだけ入る（準備時間5分のため）。
+  expect(feedback({ windowMinutes: "30" })).toContain("合計4枠");
+  expect(feedback({ windowMinutes: "45" })).toBeNull();
+  expect(feedback({ windowMinutes: "30", meetingMinutes: "45" })).toBeNull();
   expect(getMinutesFeedback(settings([]))).toBeNull();
 });
 

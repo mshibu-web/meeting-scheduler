@@ -13,15 +13,34 @@ export type MeetingDay = TimeRange & {
   breaks: readonly TimeRange[];
 };
 
+/** 希望時間帯の単位（分）として選べる値。初期値は60分。 */
+export const WINDOW_MINUTES_OPTIONS = [60, 30] as const;
+export const DEFAULT_WINDOW_MINUTES = 60;
+
+/**
+ * 保護者が必須の数だけ希望時間帯を選べるか（DB関数 save_event_settings の not_enough_windows と同じ判定）。
+ * 時間帯が1つもない（面談枠がない）設定は、枠の数の誤りとして別に扱うため、ここでは問わない。
+ */
+export function hasEnoughWindows(
+  windowCount: number,
+  requiredChoices: number,
+): boolean {
+  return windowCount === 0 || windowCount >= requiredChoices;
+}
+
 export type SlotSettings = {
   days: readonly MeetingDay[];
   meetingMinutes: number;
   bufferMinutes: number;
+  /** 希望時間帯の単位。面談はこの区切りの中で始まって終わる */
+  windowMinutes: number;
 };
 
 export type SlotSettingsErrorCode =
   | "invalid-meeting-minutes"
   | "invalid-buffer-minutes"
+  | "invalid-window-minutes"
+  | "window-shorter-than-meeting"
   | "invalid-date"
   | "duplicate-date"
   | "missing-time"
@@ -48,11 +67,26 @@ export function findSlotSettingsErrors(
 ): SlotSettingsError[] {
   const errors: SlotSettingsError[] = [];
 
-  if (!isTimeUnit(settings.meetingMinutes) || settings.meetingMinutes === 0) {
+  const isValidMeeting =
+    isTimeUnit(settings.meetingMinutes) && settings.meetingMinutes !== 0;
+  if (!isValidMeeting) {
     errors.push({ code: "invalid-meeting-minutes" });
   }
   if (!isTimeUnit(settings.bufferMinutes)) {
     errors.push({ code: "invalid-buffer-minutes" });
+  }
+  if (
+    !(WINDOW_MINUTES_OPTIONS as readonly number[]).includes(
+      settings.windowMinutes,
+    )
+  ) {
+    errors.push({ code: "invalid-window-minutes" });
+  } else if (
+    isValidMeeting &&
+    settings.windowMinutes < settings.meetingMinutes
+  ) {
+    // 面談が1つも収まらない時間帯ができるため、単位は面談時間以上にする。
+    errors.push({ code: "window-shorter-than-meeting" });
   }
 
   const dates = settings.days.map(({ date }) => date);

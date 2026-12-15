@@ -40,7 +40,7 @@ type EventSettingsFormProps = {
 const UNEXPECTED_ERROR_MESSAGE =
   "保存できませんでした。通信状況を確認して、もう一度お試しください。";
 
-/** 面談の設定。入力中の内容から、面談枠の数をその場で表示する。 */
+/** 面談の設定。入力中の内容から、希望時間帯と面談枠の数をその場で表示する。 */
 export function EventSettingsForm({
   initialSettings,
   childCount,
@@ -59,6 +59,7 @@ export function EventSettingsForm({
   const minutes = {
     meetingMinutes: Number(settings.meetingMinutes),
     bufferMinutes: Number(settings.bufferMinutes),
+    windowMinutes: Number(settings.windowMinutes),
   };
   const timelines = settings.days.map((day) => buildTimeline(day, minutes));
 
@@ -172,13 +173,14 @@ export function EventSettingsForm({
           plannedChildCount={parsePlannedChildCount(settings.plannedChildCount)}
           childCount={childCount}
           requiredChoices={Number(settings.requiredChoices)}
+          maxChoices={Number(settings.maxChoices)}
         />
 
         <Section title="回答条件">
           <FieldRow>
             <TextField
               label="最大回答数（件）"
-              hint="保護者が選べる希望日時の数。1〜5件。"
+              hint="保護者が選べる希望時間帯の数。1〜5件。"
               type="number"
               min={1}
               max={5}
