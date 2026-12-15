@@ -145,5 +145,6 @@ E2Eテストは、`meeting-scheduler-dev` という名前の開発用プロジ�
 | [requirements.md](requirements.md)         | 要件定義書                                                 |
 | [docs/design.md](docs/design.md)           | 設計書                                                     |
 | [docs/test-report.md](docs/test-report.md) | 総合テスト・効果測定・セキュリティ確認の結果と、未確認事項 |
+| [docs/deployment.md](docs/deployment.md)   | 公開の手順と、必要な設定（未実施）                         |
 | [docs/maintenance.md](docs/maintenance.md) | 自動終了・自動削除の確認と、停止後の対応                   |
 | [docs/sql-testing.md](docs/sql-testing.md) | DBのテスト手順                                             |
