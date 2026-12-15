@@ -17,6 +17,10 @@ const FIVE_MINUTES = 5 * 60 * 1000;
 /** 締切までに、案件を作って回答する時間 */
 const SETUP_MARGIN = 90 * 1000;
 
+/** 準備の時間（margin ミリ秒）を残した、次の5分の区切り。回答締切に使う。 */
+export const getNextDeadline = (margin = SETUP_MARGIN) =>
+  new Date(Math.ceil((Date.now() + margin) / FIVE_MINUTES) * FIVE_MINUTES);
+
 /** 締切までの待ち時間も含めた、テストの制限時間 */
 export const CLOSED_EVENT_TIMEOUT = 10 * 60 * 1000;
 
@@ -46,9 +50,7 @@ export async function createClosedEvent(
   baseURL: string | undefined,
   options: ClosedEventOptions,
 ) {
-  const deadline = new Date(
-    Math.ceil((Date.now() + SETUP_MARGIN) / FIVE_MINUTES) * FIVE_MINUTES,
-  );
+  const deadline = getNextDeadline();
   const { eventId, childIds } = await createEventWithChildren(
     admin,
     options.title,
@@ -105,7 +107,7 @@ export async function createClosedEvent(
  * 締切の判定はDBの時刻で行うため、このPCの時計ではなく、DBのサーバーの時刻で待つ
  * （PCの時計は数秒ずれることがある）。時刻は応答の Date ヘッダー（秒単位、切り捨て）で知る。
  */
-async function waitForServerTime(deadline: Date) {
+export async function waitForServerTime(deadline: Date) {
   const { url } = getDevProject();
   for (;;) {
     const response = await fetch(`${url}/rest/v1/`, { method: "HEAD" });

@@ -21,7 +21,7 @@ export const test = base.extend<TestFixtures, WorkerFixtures>({
   // ログイン状態はメモリ内だけで使い、ファイルに保存しない。
   admin: [
     async ({}, provide) => {
-      await provide(await startAdminSession());
+      await provide(await startAdminSession("A"));
     },
     { scope: "worker" },
   ],
@@ -46,7 +46,10 @@ export const test = base.extend<TestFixtures, WorkerFixtures>({
 
 export { expect } from "@playwright/test";
 
-async function startAdminSession(): Promise<AdminSession> {
+/** テスト専用の管理者（A・B は別々の施設の役）でログインし、接続と Cookie を返す。 */
+export async function startAdminSession(
+  name: "A" | "B",
+): Promise<AdminSession> {
   const { url, publishableKey } = getDevProject();
   const jar = new Map<string, string>();
   const client = createServerClient<Database>(url, publishableKey, {
@@ -57,9 +60,9 @@ async function startAdminSession(): Promise<AdminSession> {
       },
     },
   });
-  const { error } = await client.auth.signInWithPassword(getTestAdmin("A"));
+  const { error } = await client.auth.signInWithPassword(getTestAdmin(name));
   // 認証情報を表示しないよう、エラーコードだけを示す。
-  if (error) throw new Error(`管理者Aのログインに失敗: ${error.code}`);
+  if (error) throw new Error(`管理者${name}のログインに失敗: ${error.code}`);
 
   const cookies = [...jar].map(([name, value]) => ({
     name,

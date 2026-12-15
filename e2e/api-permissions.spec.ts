@@ -77,6 +77,20 @@ test("未ログインでは、どのテーブルも関数も使えない", async
   expect(error?.code).toBe("42501");
 });
 
+test("公開用のキーがあっても、アカウントを自分で新規登録できない", async ({
+  request,
+}) => {
+  // 実際には登録せず、認証サービスが公開している設定だけを読む。
+  const { url, publishableKey } = getDevProject();
+  const response = await request.get(`${url}/auth/v1/settings`, {
+    headers: { apikey: publishableKey },
+  });
+  const { disable_signup, external } = await response.json();
+  expect(disable_signup).toBe(true);
+  const enabled = Object.keys(external).filter((name) => external[name]);
+  expect(enabled).toEqual(["email"]);
+});
+
 test("テスト案件の削除関数は、本人の、印がある案件だけを削除する", async () => {
   const mark = `[TEST:${randomUUID()}]`;
   const otherMark = `[TEST:${randomUUID()}]`;
