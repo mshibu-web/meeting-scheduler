@@ -69,6 +69,7 @@ rm -rf "$WORK"
 - 最上位の権限で動くため、Supabaseの `postgres` ロールで適用できるかは分からない。
 - 本物の `ensure_rls`・`auth.users`、`supabase db advisors` の診断は再現していない。
 - 本物のログイン証・秘密キー、API（PostgREST）経由の動作は確認できない。
+- デモ用の架空データ（`supabase/demo/seed.sql`）も、入れ直しを含めて確かめる。
 - 接続が1つだけのため、同時操作は確認できない。手動削除と自動終了・自動削除の同時実行は、処理の途中で先を越された状態だけを再現し、本当の同時実行は開発用DBで確かめる（下の「同時実行の確認」）。
 - pg_cron がないため、`run-pglite.mjs` が同じ形の表と登録の関数（`CRON_STUB`）で代える。登録の内容と命令の結果は確かめられるが、決まった時刻に動くことは確認できない。`revert_daily_maintenance_cron.sql` も確認できない。
 

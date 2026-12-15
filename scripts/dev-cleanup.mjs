@@ -43,7 +43,8 @@ export function declareTarget(sql, action) {
   return declared;
 }
 
-function executeSql(ref, sql) {
+/** 指定した接続先で、SQLを実行する（接続先の確認は、呼び出し側で済ませておく）。 */
+export function executeSql(ref, sql) {
   const dir = mkdtempSync(join(tmpdir(), "test-cleanup-"));
   try {
     const file = join(dir, "query.sql");

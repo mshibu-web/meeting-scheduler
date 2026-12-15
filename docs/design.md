@@ -103,6 +103,7 @@ src/
 └── types/database.types.ts     自動生成（作成済み）
 supabase/migrations/            DBの変更履歴
 supabase/tests/                 RLS・DB関数のSQLテスト
+supabase/demo/                  デモ用DBだけに入れる架空のデータ
 e2e/                            画面の通しテスト
 ```
 

@@ -5,6 +5,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { PGlite } from "@electric-sql/pglite";
 import { btree_gist } from "@electric-sql/pglite/contrib/btree_gist";
+import { runDemoSeedSteps } from "./demo-seed-steps.mjs";
 import { runTestCleanupSteps } from "./test-cleanup-steps.mjs";
 
 const projectDir = process.argv[2];
@@ -101,6 +102,9 @@ await runSqlTests();
 // 開発用DB専用の削除関数。撤去した後も、元のテストがすべて成功することを確かめる。
 await runTestCleanupSteps({ db, projectDir, runStep });
 await runSqlTests("（撤去後）");
+
+// デモ用DB専用の、架空のデータ。
+await runDemoSeedSteps({ db, projectDir, runStep });
 
 await runStep("テストのデータが残っていないこと", async () => {
   const { rows } = await db.query(
