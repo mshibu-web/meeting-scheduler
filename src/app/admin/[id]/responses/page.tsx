@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { ResetOnNavigation } from "@/components/ui/reset-on-navigation";
 import { requireAdmin } from "@/features/auth/queries";
+import { EndedNotice } from "@/features/events/components/ended-notice";
 import { EventTabs } from "@/features/events/components/event-tabs";
 import { FlashMessage } from "@/features/events/components/flash-message";
 import { STATUS_LABELS } from "@/features/events/status";
@@ -38,7 +39,8 @@ export default async function ResponsesPage({
       </div>
       <div className="flex flex-col gap-8">
         <RosterSummary roster={roster} />
-        {!permissions.canAdd && (
+        {roster.status === "ended" && <EndedNotice purgeAt={roster.purgeAt} />}
+        {!permissions.canAdd && roster.status !== "ended" && (
           <p>
             この案件は「{STATUS_LABELS[roster.status]}
             」のため、園児を追加できません。

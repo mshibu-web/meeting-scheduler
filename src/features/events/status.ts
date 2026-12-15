@@ -27,10 +27,15 @@ export function getCurrentStatus(
     : event.status;
 }
 
+/** 管理者が終了・中止できる状態（DB関数 end_event と同じ範囲）。準備中は中止ではなく削除する。 */
+export function canEnd(status: EventStatus): boolean {
+  return ["collecting", "adjusting", "confirmed"].includes(status);
+}
+
 export type NextAction = {
   message: string;
-  /** その操作を行う画面。まだ画面がない操作には付けない。 */
-  link?: { label: string; href: string };
+  /** その操作を行う画面 */
+  link: { label: string; href: string };
 };
 
 /** 一覧に表示する「次にやること」。 */
@@ -84,15 +89,15 @@ export function getNextAction(
         link: { label: "日程を調整する", href: scheduleHref },
       };
     case "confirmed":
-      // 案件の終了は工程9で加える。
       return {
         message: "面談が終わったら、案件を終了してください。",
-        link: { label: "日程表を印刷する", href: `/admin/${event.id}/print` },
+        link: { label: "日程を確認・終了する", href: scheduleHref },
       };
     case "ended":
       return {
         message:
-          "終了しています。個人情報は、保存期間の後に自動で削除されます。",
+          "終了しています。必要な内容は、削除の予定日より前に確認してください。",
+        link: { label: "日程を見る", href: scheduleHref },
       };
   }
 }

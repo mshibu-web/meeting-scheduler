@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { ButtonLink } from "@/components/ui/button";
-import { formatDateTime } from "@/lib/format";
+import { formatDateTime, formatFullDate } from "@/lib/format";
 import { getSlotDemand } from "../headcount";
 import type { EventSummary } from "../queries";
 import { getNextAction, STATUS_LABELS, type EventStatus } from "../status";
@@ -47,7 +47,12 @@ export function EventCard({ event, now }: { event: EventSummary; now: Date }) {
         <dd>
           {event.responseCount} / {event.childCount}人
         </dd>
-        {event.status !== "ended" && (
+        {event.status === "ended" ? (
+          <>
+            <dt className="text-muted">個人情報の削除予定</dt>
+            <dd>{formatFullDate(event.purgeAt)}</dd>
+          </>
+        ) : (
           <>
             <dt className="text-muted">自動終了の予定</dt>
             <dd>{formatDateTime(event.autoEndAt)}</dd>
@@ -76,11 +81,9 @@ export function EventCard({ event, now }: { event: EventSummary; now: Date }) {
           <span className="font-bold">次にやること：</span>
           {nextAction.message}
         </p>
-        {nextAction.link && (
-          <ButtonLink href={nextAction.link.href}>
-            {nextAction.link.label}
-          </ButtonLink>
-        )}
+        <ButtonLink href={nextAction.link.href}>
+          {nextAction.link.label}
+        </ButtonLink>
       </div>
     </article>
   );

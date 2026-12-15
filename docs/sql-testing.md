@@ -44,7 +44,7 @@ rm -rf "$WORK"
 1. Supabaseの初期状態を再現する（下記）。
 2. `supabase/migrations/` を番号順に適用する。
 3. テスト環境だと宣言し、次のテストを実行する。どちらも最後に取り消す。
-   - `database.test.sql`：権限、状態遷移、中止、期限、自動削除
+   - `database.test.sql`：権限、状態遷移、中止、期限、自動削除、定期実行の登録、長く停止した後の再開
    - `parity.test.sql`：アプリ側（`src/domain/parity.test.ts`）との判定の一致
 4. 開発用DB専用の削除関数（[test-cleanup.md](test-cleanup.md)）を設置・テスト・撤去し、元の状態に戻ることと、3のテストが再び成功することを確かめる。
 5. テストのデータが残っていないことを確かめる。
@@ -70,7 +70,7 @@ rm -rf "$WORK"
 - 本物の `ensure_rls`・`auth.users`、`supabase db advisors` の診断は再現していない。
 - 本物のログイン証・秘密キー、API（PostgREST）経由の動作は確認できない。
 - 接続が1つだけのため、同時操作は確認できない。
-- pg_cron による定期実行は確認できない。
+- pg_cron がないため、`run-pglite.mjs` が同じ形の表と登録の関数（`CRON_STUB`）で代える。登録の内容と命令の結果は確かめられるが、決まった時刻に動くことは確認できない。`revert_daily_maintenance_cron.sql` も確認できない。
 
 ## クラウドの開発用DBでの実行
 

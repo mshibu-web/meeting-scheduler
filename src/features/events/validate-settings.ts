@@ -117,7 +117,8 @@ function toPath({
   return `days.${dayIndex}${range}.${field ?? "date"}`;
 }
 
-function parseDeadline(value: string): Date | null {
+/** "2027-01-12T17:00" の形の締切を時点にする。日時が正しくないか、5分単位でなければ null。 */
+export function parseDeadline(value: string): Date | null {
   const [date, time] = value.split("T");
   return isValidDate(date) && isValidTime(time) && isTimeUnit(toMinutes(time))
     ? fromJst(date, time)

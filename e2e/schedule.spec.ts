@@ -2,7 +2,7 @@ import type { Locator, Page } from "@playwright/test";
 import { expect, test } from "./support/admin-test";
 import { createEvent, getCard } from "./support/event-settings";
 import { CLOSED_EVENT_TIMEOUT, createClosedEvent } from "./support/schedule";
-import { openGuardian, openLink } from "./support/survey";
+import { openGuardian, openLink, UNAVAILABLE } from "./support/survey";
 
 // 日程調整・手動修正・確定・日程表・確定日時（F08〜F10・F16）。
 // T12〜T17・E08〜E11・E16 と、2つの画面での同時操作（docs/design.md 9章）。
@@ -384,7 +384,32 @@ test("締切後に調整を始め、手動で修正・入れ替えて確定し�
   await openLink(parent, tokens[2]!);
   await expect(parent.getByText("15:00〜15:15")).toBeVisible();
   await expect(parent.getByRole("main")).not.toContainText("山田 花子");
+
+  // T19：面談を終了すると、確定日時を見ていた保護者の画面も、個別URLも使えなくなる。
+  await page.goto(`/admin/${eventId}/schedule`);
+  await page.getByRole("button", { name: "面談を終了する" }).click();
+  await expect(dialog).toHaveAccessibleName("面談を終了しますか？");
+  await expect(dialog).toContainText("まだ終わっていない面談が5件あります。");
+  await dialog.getByRole("button", { name: "終了する" }).click();
+  await expect(page.getByTestId("ended-notice")).toBeVisible();
+  await parent.reload();
+  await expect(
+    parent.getByRole("heading", { name: UNAVAILABLE }),
+  ).toBeVisible();
+  await openLink(parent, tokens[0]!);
+  await expect(
+    parent.getByRole("heading", { name: UNAVAILABLE }),
+  ).toBeVisible();
   await guardian.close();
+
+  // 終了後も、管理者は日程と日程表を見られる（変更はできない）。
+  await expect(row(page, "14:30")).toContainText("山田 花子第2希望（手動）");
+  await expect(page.getByRole("button", { name: /を変更$/ })).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "面談を終了する" }),
+  ).toHaveCount(0);
+  await page.getByRole("link", { name: "日程表を印刷する" }).click();
+  await expect(table.getByRole("row")).toHaveCount(6);
 });
 
 test("締切前は調整できず、確定前は日程表を出さない", async ({

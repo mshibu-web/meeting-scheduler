@@ -18,6 +18,8 @@ export type EventSummary = {
   status: EventStatus;
   answerDeadline: Date;
   autoEndAt: Date;
+  /** 個人情報を削除する時点 */
+  purgeAt: Date;
   slotCount: number;
   /** 予定している対象人数（未設定なら null） */
   plannedChildCount: number | null;
@@ -34,7 +36,7 @@ export async function listEvents(now: Date): Promise<EventSummary[]> {
     .from("events")
     .select(
       `id, title, class_name, status, answer_deadline, ended_at, auto_end_at,
-       planned_child_count, slots(count), children(is_excluded, responses(child_id))`,
+       purge_at, planned_child_count, slots(count), children(is_excluded, responses(child_id))`,
     )
     .order("created_at", { ascending: false });
   if (error) throw new Error(`list_events: ${error.code}`);
@@ -48,6 +50,7 @@ export async function listEvents(now: Date): Promise<EventSummary[]> {
       status: toCurrentStatus(event, now),
       answerDeadline: new Date(event.answer_deadline),
       autoEndAt: new Date(event.auto_end_at),
+      purgeAt: new Date(event.purge_at),
       slotCount: event.slots[0].count,
       plannedChildCount: event.planned_child_count,
       childCount: children.length,
@@ -62,6 +65,8 @@ export type EventDetail = {
   childCount: number;
   /** 保存済みの面談枠の数 */
   slotCount: number;
+  /** 最初の面談枠の開始（回答締切の延長の上限）。枠がなければ null */
+  firstSlotAt: Date | null;
   /** 保存済みの回答締切（受付開始の判定に使う） */
   answerDeadline: Date;
   requiredChoices: number;
@@ -79,10 +84,11 @@ export async function getEvent(id: string, now: Date): Promise<EventDetail> {
     .select(
       `id, title, class_name, status, answer_deadline, ended_at, auto_end_at,
        planned_child_count, meeting_minutes, buffer_minutes, choice_window_minutes, max_choices,
-       required_choices, children(is_excluded), slots(count),
+       required_choices, children(is_excluded), slots(starts_at),
        event_days(date, start_time, end_time, event_breaks(start_time, end_time))`,
     )
     .eq("id", id)
+    .order("starts_at", { referencedTable: "slots" })
     .order("date", { referencedTable: "event_days" })
     .order("start_time", { referencedTable: "event_days.event_breaks" })
     .maybeSingle();
@@ -93,7 +99,8 @@ export async function getEvent(id: string, now: Date): Promise<EventDetail> {
     id: event.id,
     status: toCurrentStatus(event, now),
     childCount: event.children.filter((child) => !child.is_excluded).length,
-    slotCount: event.slots[0]?.count ?? 0,
+    slotCount: event.slots.length,
+    firstSlotAt: event.slots[0] ? new Date(event.slots[0].starts_at) : null,
     answerDeadline: new Date(event.answer_deadline),
     requiredChoices: event.required_choices,
     settings: {

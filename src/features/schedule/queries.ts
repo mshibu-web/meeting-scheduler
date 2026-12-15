@@ -15,6 +15,10 @@ export type Schedule = {
   className: string;
   status: EventStatus;
   answerDeadline: Date;
+  /** 日程を確定したか（終了した後も変わらない） */
+  isConfirmed: boolean;
+  /** 個人情報を削除する時点（終了する前は、自動終了した場合の予定） */
+  purgeAt: Date;
   /** 変更番号。保存のときに送り、ほかの画面での変更と食い違えばDBが拒否する */
   version: number;
   /** 面談枠（時刻の順。それぞれ1つの希望時間帯に属する） */
@@ -50,7 +54,7 @@ export async function loadSchedule(
     .from("events")
     .select(
       `id, title, class_name, status, answer_deadline, ended_at, auto_end_at,
-       schedule_version, lottery_seed, slots(id, window_id, starts_at, ends_at),
+       confirmed_at, purge_at, schedule_version, lottery_seed, slots(id, window_id, starts_at, ends_at),
        children(id, name, is_excluded,
          responses(child_id, response_choices(rank, choice_windows(id, starts_at, ends_at))),
          assignments(slot_id, source, choice_rank))`,
@@ -70,6 +74,8 @@ export async function loadSchedule(
       className: event.class_name,
       status: toCurrentStatus(event, now),
       answerDeadline: new Date(event.answer_deadline),
+      isConfirmed: event.confirmed_at !== null,
+      purgeAt: new Date(event.purge_at),
       version: event.schedule_version,
       slots: event.slots.map((slot) => ({
         id: slot.id,

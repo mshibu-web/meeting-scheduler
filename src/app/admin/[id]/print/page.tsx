@@ -14,13 +14,13 @@ export default async function PrintPage({
   const { id } = await params;
   const schedule = await getSchedule(id, new Date());
 
-  if (schedule.status !== "confirmed") {
+  if (!schedule.isConfirmed) {
     return (
       <div className="flex flex-col items-start gap-3">
         <h1 className="text-2xl font-bold">日程表</h1>
         <p>
           {schedule.status === "ended"
-            ? "この案件は終了しています。"
+            ? "日程を確定する前に終了したため、日程表はありません。"
             : "日程を確定すると、日程表を印刷できます。"}
         </p>
         <Link

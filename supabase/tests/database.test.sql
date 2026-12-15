@@ -831,4 +831,92 @@ begin
 end
 $test$;
 
+------------------------------------------------------------------------------
+-- 5. 定期実行の登録と、長く止まっていた後の再開（工程9）
+------------------------------------------------------------------------------
+
+do $test$
+declare
+  a constant uuid := '00000000-0000-4000-8000-0000000000a1';
+  v_role text;
+  v_command text;
+begin
+  -- 毎日、日本時間の 3:10 に自動終了・削除、3:30 に実行履歴の整理を行う（登録の時刻は世界標準時）。
+  perform pg_temp.expect('定期実行の登録', (
+    select string_agg(format('%s %s %s', j.jobname, j.schedule, j.active), ', ' order by j.jobname)
+    from cron.job j),
+    'daily-maintenance 10 18 * * * t, daily-maintenance-history 30 18 * * * t');
+  foreach v_role in array array['anon', 'authenticated', 'service_role'] loop
+    perform pg_temp.expect('定期実行の登録に触れない ' || v_role,
+      has_schema_privilege(v_role, 'cron', 'usage')::text, 'false');
+  end loop;
+
+  -- プロジェクトの停止中に、終了や削除の期限を過ぎた案件。期限と経過日数の組み合わせを作る。
+  -- （auto_end：自動終了の期限、ended：手動で終了した日。どちらも何日前か）
+  create temporary table stopped_events (
+    label text primary key, id uuid default gen_random_uuid(), status text,
+    auto_end integer, ended integer, expected text
+  ) on commit drop;
+  insert into stopped_events (label, status, auto_end, ended, expected) values
+    ('受付中のまま、終了も削除も期限切れ', 'collecting', 200, null, 'deleted'),
+    ('準備中のまま、終了も削除も期限切れ', 'preparing', 31, null, 'deleted'),
+    ('確定後、終了も削除も期限切れ', 'confirmed', 45, null, 'deleted'),
+    ('手動終了の後、削除の期限切れ', 'ended', -10, 31, 'deleted'),
+    ('終了だけ期限切れ', 'confirmed', 10, null, 'ended'),
+    ('手動終了の後、削除の期限前', 'ended', -10, 29, 'ended'),
+    ('どちらも期限前', 'collecting', -1, null, 'collecting'),
+    ('処理に失敗する案件', 'confirmed', 60, null, 'deleted');
+  insert into public.events (id, owner_id, title, class_name, status, answer_deadline,
+    meeting_minutes, buffer_minutes, max_choices, required_choices, lottery_seed, auto_end_at, ended_at)
+  select t.id, a, t.label, 'テスト組', t.status, '2026-01-12T08:00:00Z', 15, 5, 1, 1, 'seed',
+    now() - make_interval(days => t.auto_end), now() - make_interval(days => t.ended)
+  from stopped_events t;
+  insert into public.children (event_id, name) select t.id, 'テスト園児31' from stopped_events t;
+
+  -- 再開した直後（定期実行の前）でも、削除の期限を過ぎた案件は管理者に見えない（E20）。
+  grant select on stopped_events to authenticated;
+  perform pg_temp.expect('再開直後に見える案件', pg_temp.run_as('authenticated', a, format(
+    'select count(*) from public.events e where e.id in (select t.id from %s t)',
+    'stopped_events'::regclass)), '3');
+
+  -- 1件の処理が失敗しても、ほかの案件は処理される（E19）。
+  create function pg_temp.fail_delete() returns trigger language plpgsql as $fail$
+  begin
+    if old.title = '処理に失敗する案件' then raise exception 'test_failure'; end if;
+    return old;
+  end
+  $fail$;
+  create trigger fail_delete before delete on public.events
+    for each row execute function pg_temp.fail_delete();
+
+  -- 登録してある命令そのものを、1回だけ実行する。
+  select j.command into v_command from cron.job j where j.jobname = 'daily-maintenance';
+  perform pg_temp.assert_safe_to_test();
+  execute v_command;
+  perform pg_temp.expect('再開後、1回の実行でまとめて処理する', (
+    select string_agg(t.label, ', ' order by t.label) from stopped_events t
+    left join public.events e on e.id = t.id
+    where coalesce(e.status, 'deleted') <> t.expected), '処理に失敗する案件');
+  perform pg_temp.expect('遅れて終了しても、本来の期限を記録する', (
+    select (e.ended_at = e.auto_end_at and e.purge_at < now() + interval '21 days')::text
+    from public.events e join stopped_events t on t.id = e.id where t.label = '終了だけ期限切れ'), 'true');
+
+  -- 失敗の原因がなくなれば、次の実行で削除される。何度実行しても結果は変わらない。
+  drop trigger fail_delete on public.events;
+  for i in 1..2 loop
+    execute v_command;
+    perform pg_temp.expect('次の実行で再処理する', (
+      select count(*)::text from stopped_events t
+      left join public.events e on e.id = t.id
+      where coalesce(e.status, 'deleted') <> t.expected), '0');
+  end loop;
+  perform pg_temp.expect('園児の情報も残らない', (
+    select count(*)::text from public.children c join stopped_events t on t.id = c.event_id), '3');
+
+  -- 実行履歴の整理の命令も実行できる。
+  select j.command into v_command from cron.job j where j.jobname = 'daily-maintenance-history';
+  execute v_command;
+end
+$test$;
+
 rollback;

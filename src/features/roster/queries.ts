@@ -26,6 +26,8 @@ export type Roster = {
   title: string;
   status: EventStatus;
   answerDeadline: Date;
+  /** 個人情報を削除する時点 */
+  purgeAt: Date;
   /** 案件の案内文（未設定なら null で、初期の案内文を使う） */
   guideTemplate: string | null;
   plannedChildCount: number | null;
@@ -42,7 +44,7 @@ export async function getRoster(eventId: string, now: Date): Promise<Roster> {
   const { data: event, error } = await supabase
     .from("events")
     .select(
-      `id, title, status, answer_deadline, guide_template, ended_at, auto_end_at, planned_child_count, slots(count),
+      `id, title, status, answer_deadline, guide_template, ended_at, auto_end_at, purge_at, planned_child_count, slots(count),
        children(id, name, is_excluded,
          access_links(distributed_at, revoked_at),
          responses(child_id, response_choices(rank, choice_windows(starts_at, ends_at))))`,
@@ -58,6 +60,7 @@ export async function getRoster(eventId: string, now: Date): Promise<Roster> {
     title: event.title,
     status: toCurrentStatus(event, now),
     answerDeadline: new Date(event.answer_deadline),
+    purgeAt: new Date(event.purge_at),
     guideTemplate: event.guide_template,
     plannedChildCount: event.planned_child_count,
     slotCount: event.slots[0].count,

@@ -4,6 +4,7 @@ import { toUserMessage } from "@/lib/db-error";
 import type { EventSettingsInput } from "./schema";
 import {
   EVENT_STATUSES,
+  canEnd,
   getCurrentStatus,
   getNextAction,
   type EventStatus,
@@ -298,6 +299,14 @@ describe("案件の状態", () => {
     expect(getCurrentStatus(event, new Date(limit))).toBe("ended");
   });
 
+  test("受付開始から確定までは終了・中止でき、準備中と終了後はできない", () => {
+    expect(EVENT_STATUSES.filter(canEnd)).toEqual([
+      "collecting",
+      "adjusting",
+      "confirmed",
+    ]);
+  });
+
   test("締切ちょうどから「次にやること」が変わる", () => {
     const deadline = fromJst("2027-01-12", "17:00");
     const before = new Date(deadline.getTime() - 1);
@@ -308,8 +317,8 @@ describe("案件の状態", () => {
       );
     expect(action("collecting", before).message).toContain("状況");
     expect(action("collecting", deadline).message).toContain("調整");
-    expect(action("preparing", before).link?.label).toBe("回答受付を開始する");
-    expect(action("preparing", deadline).link?.label).toContain("締切");
+    expect(action("preparing", before).link.label).toBe("回答受付を開始する");
+    expect(action("preparing", deadline).link.label).toContain("締切");
   });
 
   test("準備中で園児が未登録なら、名簿の登録を案内する（締切後は締切の変更を優先）", () => {
@@ -318,27 +327,27 @@ describe("案件の状態", () => {
         { id: "x", status: "preparing", answerDeadline: NOW, childCount: 0 },
         now,
       );
-    expect(action(new Date(NOW.getTime() - 1)).link?.href).toBe(
+    expect(action(new Date(NOW.getTime() - 1)).link.href).toBe(
       "/admin/x/responses",
     );
-    expect(action(NOW).link?.label).toContain("締切");
+    expect(action(NOW).link.label).toContain("締切");
   });
 
-  test("締切後の操作は日程調整・印刷の画面へ案内し、まだ画面がない操作（終了後）にはリンクを付けない", () => {
+  test("締切後は、準備中なら面談設定、それ以外（終了後を含む）なら日程調整の画面へ案内する", () => {
     // 締切ちょうど（締切後）の時点。
-    const hrefs: Record<EventStatus, string | undefined> = {
+    const hrefs: Record<EventStatus, string> = {
       preparing: "/admin/x/settings",
       collecting: "/admin/x/schedule",
       adjusting: "/admin/x/schedule",
-      confirmed: "/admin/x/print",
-      ended: undefined,
+      confirmed: "/admin/x/schedule",
+      ended: "/admin/x/schedule",
     };
     for (const status of EVENT_STATUSES) {
       const { link } = getNextAction(
         { id: "x", status, answerDeadline: NOW, childCount: 1 },
         NOW,
       );
-      expect(link?.href).toBe(hrefs[status]);
+      expect(link.href).toBe(hrefs[status]);
     }
   });
 });

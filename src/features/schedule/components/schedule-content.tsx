@@ -1,6 +1,7 @@
 import { ButtonLink } from "@/components/ui/button";
 import { SuccessMessage } from "@/components/ui/success-message";
 import { hasReached } from "@/domain/datetime/expiry";
+import { EndedNotice } from "@/features/events/components/ended-notice";
 import { formatDateTime } from "@/lib/format";
 import type { Schedule } from "../queries";
 import { ScheduleBoard } from "./schedule-board";
@@ -54,6 +55,33 @@ export function ScheduleContent({
         </div>
       );
     case "ended":
-      return <p>この案件は終了しています。</p>;
+      return <EndedSchedule schedule={schedule} />;
   }
+}
+
+/** 終了した後も、個人情報を削除するまでは、管理者だけが見られる（変更はできない）。 */
+function EndedSchedule({ schedule }: { schedule: Schedule }) {
+  const hasAssignment = schedule.children.some((child) => child.assignment);
+  return (
+    <div className="flex flex-col gap-6">
+      <EndedNotice purgeAt={schedule.purgeAt} />
+      {schedule.isConfirmed ? (
+        <div>
+          <ButtonLink href={`/admin/${schedule.eventId}/print`}>
+            日程表を印刷する
+          </ButtonLink>
+        </div>
+      ) : (
+        <p>
+          日程を確定する前に終了しました。
+          {hasAssignment
+            ? "次の日程は、確定していない途中の内容です。"
+            : "回答は「名簿・回答」で確認できます。"}
+        </p>
+      )}
+      {hasAssignment && (
+        <ScheduleBoard schedule={schedule} isEditable={false} />
+      )}
+    </div>
+  );
 }

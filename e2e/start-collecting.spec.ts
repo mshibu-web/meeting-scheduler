@@ -72,7 +72,9 @@ test("条件を満たせば、確認して回答の受付を開始でき、開�
 
   await page.goto(`/admin/${id}/settings`);
   await expect(
-    page.getByText("この案件は「回答受付中」のため、設定を変更できません。"),
+    page.getByText(
+      "この案件は「回答受付中」のため、日程と回答条件は変更できません。",
+    ),
   ).toBeVisible();
   await expect(getStartSection(page)).toHaveCount(0);
 });

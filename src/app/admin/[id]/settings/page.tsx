@@ -8,6 +8,7 @@ import { DeleteEventButton } from "@/features/events/components/delete-event-but
 import { getEvent } from "@/features/events/queries";
 import { getStartBlockers } from "@/features/events/start-collecting";
 import { PreparingSettings } from "@/features/events/components/preparing-settings";
+import { RunningSettingsEditor } from "@/features/events/components/running-settings-editor";
 import { STATUS_LABELS } from "@/features/events/status";
 
 export const metadata: Metadata = { title: "面談設定" };
@@ -48,7 +49,7 @@ export default async function EventSettingsPage({
             />
           </div>
         </>
-      ) : (
+      ) : event.status === "ended" ? (
         <div className="flex flex-col items-start gap-4">
           <p>
             この案件は「{STATUS_LABELS[event.status]}
@@ -57,6 +58,25 @@ export default async function EventSettingsPage({
           <ButtonLink href="/admin" variant="secondary">
             一覧へ戻る
           </ButtonLink>
+        </div>
+      ) : (
+        <div className="flex flex-col gap-8">
+          <p>
+            この案件は「{STATUS_LABELS[event.status]}
+            」のため、日程と回答条件は変更できません。
+          </p>
+          <ResetOnNavigation>
+            <RunningSettingsEditor
+              eventId={event.id}
+              names={{
+                title: event.settings.title,
+                className: event.settings.className,
+              }}
+              answerDeadline={event.answerDeadline}
+              firstSlotAt={event.firstSlotAt}
+              canExtendDeadline={event.status === "collecting"}
+            />
+          </ResetOnNavigation>
         </div>
       )}
     </>
