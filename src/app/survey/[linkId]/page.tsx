@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { io } from "next/cache";
 import { cookies } from "next/headers";
 import { MessagePage } from "@/components/ui/message-page";
 import { SurveyStatus } from "@/features/survey/components/survey-status";
@@ -32,6 +33,9 @@ export default async function SurveyPage({
       </MessagePage>
     );
   }
+  // Next.js は表示とは別に、先読み用の描画も行い、途中で打ち切る。園児の情報をそこに含めず、
+  // 打ち切りをDBのエラーとして記録しないよう、この先は実際の表示のときだけ実行する。
+  await io();
   const survey = await findSurvey(token);
   // 別の園児の Cookie（パスの指定をすり抜けた場合など）では表示しない。
   if (!survey || survey.linkId !== linkId) {
