@@ -30,6 +30,8 @@ type ChildRowProps = {
   onDeleted: () => void;
   /** 対象外にした後（呼び出し側で、この園児の一時的な状態を片付ける） */
   onExcluded: () => void;
+  /** 名前の修正に、保存していない変更があるか（画面を離れる前の確認に使う） */
+  onNameDirtyChange: (childId: string, isDirty: boolean) => void;
   /** 個別URLの操作。URLを扱えない状態（終了後）なら null。 */
   link: ChildLinkProps | null;
 };
@@ -57,6 +59,7 @@ export function ChildRow({
   onDone,
   onDeleted,
   onExcluded,
+  onNameDirtyChange,
   link,
 }: ChildRowProps) {
   const [isEditing, setIsEditing] = useState(false);
@@ -83,6 +86,7 @@ export function ChildRow({
                 setIsEditing(false);
                 onDone("名前を修正しました");
               }}
+              onDirtyChange={onNameDirtyChange}
             />
           </td>
         </tr>

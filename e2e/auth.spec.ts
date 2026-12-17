@@ -16,7 +16,7 @@ test.describe("ログインとログアウト", () => {
   }) => {
     await signIn(page, getTestAdmin("A"));
     const heading = page.getByRole("heading", {
-      name: "ダッシュボード",
+      name: "面談案件一覧",
       includeHidden: true,
     });
     await expect(heading).toBeVisible();

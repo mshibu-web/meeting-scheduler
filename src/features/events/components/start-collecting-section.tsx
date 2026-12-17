@@ -31,7 +31,7 @@ export function StartCollectingSection({
 }: StartCollectingSectionProps) {
   const sectionRef = useRef<HTMLElement>(null);
   useEffect(() => {
-    // ダッシュボードの「次にやること」から来た場合。読み込み中の表示の後に現れるため、
+    // 面談案件一覧の「次にやること」から来た場合。読み込み中の表示の後に現れるため、
     // ブラウザの # への移動では届かない。
     if (window.location.hash === `#${SECTION_ID}`) {
       sectionRef.current?.scrollIntoView();

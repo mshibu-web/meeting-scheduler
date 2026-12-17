@@ -64,7 +64,7 @@ test("締切後に調整を始め、手動で修正・入れ替えて確定し�
     parent.getByRole("heading", { name: "回答の受付は終了しました" }),
   ).toBeVisible();
 
-  // ダッシュボードから日程調整へ。未回答の人数を警告してから始める。
+  // 面談案件一覧から日程調整へ。未回答の人数を警告してから始める。
   await page.goto("/admin");
   await expect(
     getCard(page, title).getByRole("link", { name: "日程調整を始める" }),
@@ -373,6 +373,13 @@ test("締切後に調整を始め、手動で修正・入れ替えて確定し�
     page.getByRole("main").getByText("希望").filter({ visible: true }),
   ).toHaveCount(0);
   await expect(page.getByRole("button", { name: "印刷する" })).toBeEnabled();
+  // 一覧へ戻るリンクは、画面には出し、印刷には出さない。
+  const backLink = page.getByRole("link", { name: "面談案件一覧に戻る" });
+  await expect(backLink).toBeVisible();
+  await page.emulateMedia({ media: "print" });
+  await expect(backLink).toBeHidden();
+  await expect(table).toBeVisible();
+  await page.emulateMedia({ media: null });
 
   // T17：保護者には、自分の子どもの確定日時だけを表示する。
   await parent.reload();

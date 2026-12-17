@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { BackToEventList } from "./back-to-event-list";
 
 const TABS = [
   { key: "settings", label: "面談設定", path: "settings" },
@@ -10,10 +11,11 @@ export type EventTab = (typeof TABS)[number]["key"];
 
 type EventTabsProps = { eventId: string; title: string; current: EventTab };
 
-/** 案件の中の画面を切り替えるタブ。案件名も表示する。 */
+/** 案件の中の画面を切り替えるタブ。一覧へ戻るリンクと案件名も表示する。 */
 export function EventTabs({ eventId, title, current }: EventTabsProps) {
   return (
     <div className="mb-6 flex flex-col gap-3">
+      <BackToEventList />
       <p className="font-bold wrap-anywhere text-muted">{title}</p>
       <nav aria-label="案件の画面">
         <ul className="flex gap-1 border-b-2 border-border">

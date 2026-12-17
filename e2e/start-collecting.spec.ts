@@ -31,7 +31,7 @@ test("条件を満たせば、確認して回答の受付を開始でき、開�
     p_names: ["山田 花子", "佐藤 太郎"],
   });
 
-  // ダッシュボードの「次にやること」から、受付開始の欄へ移る。
+  // 面談案件一覧の「次にやること」から、受付開始の欄へ移る。
   await page.goto("/admin");
   await getCard(page, title)
     .getByRole("link", { name: "回答受付を開始する" })
@@ -160,7 +160,7 @@ test("受付開始後に枠が足りなくなる追加は、登録の前に確�
   ).toBeVisible();
   await expect(field).toHaveValue("");
 
-  // 名簿とダッシュボードに、不足と解消の方法を示す。
+  // 名簿と面談案件一覧に、不足と解消の方法を示す。
   await expect(shortage).toContainText("面談枠が2枠足りません。");
   await expect(shortage).toContainText("「対象外」にするか");
   await expect(shortage).toContainText("日程調整で個別に対応");

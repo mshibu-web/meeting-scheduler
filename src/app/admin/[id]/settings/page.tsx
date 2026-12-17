@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import { ButtonLink } from "@/components/ui/button";
 import { ResetOnNavigation } from "@/components/ui/reset-on-navigation";
 import { requireAdmin } from "@/features/auth/queries";
 import { updateEvent } from "@/features/events/actions";
@@ -50,15 +49,10 @@ export default async function EventSettingsPage({
           </div>
         </>
       ) : event.status === "ended" ? (
-        <div className="flex flex-col items-start gap-4">
-          <p>
-            この案件は「{STATUS_LABELS[event.status]}
-            」のため、設定を変更できません。
-          </p>
-          <ButtonLink href="/admin" variant="secondary">
-            一覧へ戻る
-          </ButtonLink>
-        </div>
+        <p>
+          この案件は「{STATUS_LABELS[event.status]}
+          」のため、設定を変更できません。
+        </p>
       ) : (
         <div className="flex flex-col gap-8">
           <p>

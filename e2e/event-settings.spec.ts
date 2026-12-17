@@ -509,7 +509,7 @@ test.describe("案件の削除（確認ダイアログ）", () => {
     release();
     await expect(page).toHaveURL("/admin");
     await expect(
-      page.getByRole("heading", { name: "ダッシュボード" }),
+      page.getByRole("heading", { name: "面談案件一覧" }),
     ).toBeVisible();
     await expect(getCard(page, title)).toHaveCount(0);
     expect(posts).toBe(1);

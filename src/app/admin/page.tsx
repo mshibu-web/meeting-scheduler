@@ -5,9 +5,9 @@ import { EventCard } from "@/features/events/components/event-card";
 import { FlashMessage } from "@/features/events/components/flash-message";
 import { listEvents } from "@/features/events/queries";
 
-export const metadata: Metadata = { title: "ダッシュボード" };
+export const metadata: Metadata = { title: "面談案件一覧" };
 
-export default async function DashboardPage({
+export default async function EventListPage({
   searchParams,
 }: PageProps<"/admin">) {
   await requireAdmin();
@@ -19,7 +19,7 @@ export default async function DashboardPage({
     <>
       {/* 下の余白に「保存しました」を重ねて表示する（削除したときも同じ場所）。 */}
       <div className="relative mb-12 flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-bold">ダッシュボード</h1>
+        <h1 className="text-2xl font-bold">面談案件一覧</h1>
         {saved && <FlashMessage key={String(saved)} />}
         {deleted && (
           <FlashMessage key={String(deleted)}>案件を削除しました</FlashMessage>

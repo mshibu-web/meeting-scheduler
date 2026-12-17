@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { requireAdmin } from "@/features/auth/queries";
+import { BackToEventList } from "@/features/events/components/back-to-event-list";
 import { PrintSchedule } from "@/features/schedule/components/print-schedule";
 import { getSchedule } from "@/features/schedule/queries";
 
@@ -17,6 +18,7 @@ export default async function PrintPage({
   if (!schedule.isConfirmed) {
     return (
       <div className="flex flex-col items-start gap-3">
+        <BackToEventList />
         <h1 className="text-2xl font-bold">日程表</h1>
         <p>
           {schedule.status === "ended"
@@ -32,5 +34,12 @@ export default async function PrintPage({
       </div>
     );
   }
-  return <PrintSchedule schedule={schedule} />;
+  return (
+    <>
+      <div className="mb-3 print:hidden">
+        <BackToEventList />
+      </div>
+      <PrintSchedule schedule={schedule} />
+    </>
+  );
 }

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { ResetOnNavigation } from "@/components/ui/reset-on-navigation";
 import { requireAdmin } from "@/features/auth/queries";
 import { createEvent } from "@/features/events/actions";
+import { BackToEventList } from "@/features/events/components/back-to-event-list";
 import { EventSettingsForm } from "@/features/events/components/event-settings-form";
 import type { EventSettingsInput } from "@/features/events/schema";
 import { DEFAULT_WINDOW_MINUTES } from "@/domain/slots/settings";
@@ -27,6 +28,9 @@ export default async function NewEventPage() {
 
   return (
     <>
+      <div className="mb-3">
+        <BackToEventList />
+      </div>
       <h1 className="mb-6 text-2xl font-bold">新しい面談案件</h1>
       <ResetOnNavigation>
         <EventSettingsForm

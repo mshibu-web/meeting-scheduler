@@ -302,7 +302,7 @@ test.describe("名簿", () => {
     await expect(getTextarea(page)).toHaveValue("山田 花子");
   });
 
-  test("ダッシュボードから名簿の画面へ移動できる", async ({
+  test("面談案件一覧から名簿の画面へ移動できる", async ({
     page,
     admin,
     mark,

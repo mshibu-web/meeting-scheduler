@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import { SuccessMessage } from "@/components/ui/success-message";
 import { useFeedback } from "@/components/ui/use-feedback";
 import { useUnsavedWarning } from "@/components/ui/use-unsaved-warning";
@@ -27,6 +27,10 @@ import { ResponseFilterControl } from "./response-filter";
 /** 「個別案内」の列の説明（1か所だけに出す）。 */
 const GUIDE_HINT = "案内文をコピーし、保護者への連絡にご利用ください。";
 
+/** 絞り込みで、名前を修正中の行が消えるときの確認。 */
+const HIDE_RENAMING_MESSAGE =
+  "保存していない園児名の変更があります。絞り込みを切り替えると、変更は失われます。切り替えますか？";
+
 /** 操作の結果を表示する場所。園児の行は、園児のIDで表す。 */
 type FeedbackTarget = "add" | "list" | "links" | `child-${string}`;
 
@@ -41,6 +45,14 @@ export function RosterEditor({ roster, permissions }: RosterEditorProps) {
   const feedback = useFeedback<FeedbackTarget>();
   const [hasDraft, setHasDraft] = useState(false);
   const [isEditingGuide, setIsEditingGuide] = useState(false);
+  // 名前の修正は複数の行で同時に開けるため、変更のある園児のIDで持つ。
+  const [renamingIds, setRenamingIds] = useState<readonly string[]>([]);
+  const changeNameDirty = useCallback((childId: string, isDirty: boolean) => {
+    setRenamingIds((ids) => {
+      const others = ids.filter((id) => id !== childId);
+      return isDirty ? [...others, childId] : others;
+    });
+  }, []);
   const [onlyUndistributed, setOnlyUndistributed] = useState(false);
   const [responseFilter, setResponseFilter] = useState<ResponseFilter>("all");
   // 回答は受付開始後に届くため、準備中は回答で絞り込まない。
@@ -57,7 +69,10 @@ export function RosterEditor({ roster, permissions }: RosterEditorProps) {
   const issuedGuides = [...guides.values()].filter((guide) => guide !== null);
   const unsavedCount = issuedGuides.filter((guide) => guide.isDirty).length;
   useUnsavedWarning(
-    hasDraft || isEditingGuide || issuedGuides.length > 0,
+    hasDraft ||
+      isEditingGuide ||
+      renamingIds.length > 0 ||
+      issuedGuides.length > 0,
     leaveMessageOf(issuedGuides, unsavedCount),
   );
 
@@ -65,10 +80,29 @@ export function RosterEditor({ roster, permissions }: RosterEditorProps) {
   // 配布の対象は、対象外を除いた園児。
   const targetCount = children.filter((child) => !child.isExcluded).length;
 
-  const showChild = (child: Roster["children"][number]) =>
-    (!onlyUndistributed ||
+  const matchesFilters = (
+    child: Roster["children"][number],
+    filters: { onlyUndistributed: boolean; responseFilter: ResponseFilter },
+  ) =>
+    (!filters.onlyUndistributed ||
       (!child.isExcluded && child.linkState !== "distributed")) &&
-    (!canFilterResponses || matchesResponseFilter(child, responseFilter));
+    (!canFilterResponses ||
+      matchesResponseFilter(child, filters.responseFilter));
+  const filters = { onlyUndistributed, responseFilter };
+  const showChild = (child: Roster["children"][number]) =>
+    matchesFilters(child, filters);
+
+  /** 絞り込みを変える。修正中の名前が行ごと消える場合だけ、先に確認する。 */
+  function changeFilters(changes: Partial<typeof filters>) {
+    const next = { ...filters, ...changes };
+    const losesRenaming = children.some(
+      (child) => renamingIds.includes(child.id) && !matchesFilters(child, next),
+    );
+    if (losesRenaming && !window.confirm(HIDE_RENAMING_MESSAGE)) return;
+    setOnlyUndistributed(next.onlyUndistributed);
+    setResponseFilter(next.responseFilter);
+  }
+
   const hasVisibleChild = children.some(showChild);
   const listMessage = feedback.feedbackOf("list");
 
@@ -112,7 +146,9 @@ export function RosterEditor({ roster, permissions }: RosterEditorProps) {
             roster={children}
             isPreparing={roster.status === "preparing"}
             onlyUndistributed={onlyUndistributed}
-            onFilterChange={setOnlyUndistributed}
+            onFilterChange={(value) =>
+              changeFilters({ onlyUndistributed: value })
+            }
             onIssue={links.issue}
             onDone={(message) => feedback.showFeedback("links", message)}
           />
@@ -152,7 +188,7 @@ export function RosterEditor({ roster, permissions }: RosterEditorProps) {
             <div className="sm:ml-auto">
               <ResponseFilterControl
                 value={responseFilter}
-                onChange={setResponseFilter}
+                onChange={(value) => changeFilters({ responseFilter: value })}
               />
             </div>
           )}
@@ -207,6 +243,7 @@ export function RosterEditor({ roster, permissions }: RosterEditorProps) {
                         feedback.showFeedback("list", "削除しました");
                       }}
                       onExcluded={() => links.forgetPersonal(child.id)}
+                      onNameDirtyChange={changeNameDirty}
                       link={
                         permissions.canIssueLinks
                           ? {

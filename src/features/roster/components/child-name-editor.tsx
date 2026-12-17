@@ -1,6 +1,12 @@
 "use client";
 
-import { useId, useState, type FormEvent, type KeyboardEvent } from "react";
+import {
+  useEffect,
+  useId,
+  useState,
+  type FormEvent,
+  type KeyboardEvent,
+} from "react";
 import { Button } from "@/components/ui/button";
 import { FieldError } from "@/components/ui/field-error";
 import { useAction } from "@/components/ui/use-action";
@@ -13,6 +19,8 @@ type ChildNameEditorProps = {
   number: number;
   onCancel: () => void;
   onSaved: () => void;
+  /** 保存していない変更があるかを知らせる（同じ関数を渡し続けること） */
+  onDirtyChange: (childId: string, isDirty: boolean) => void;
 };
 
 /** 園児の名前の誤字を修正する欄。Esc キーで取り消す。 */
@@ -21,12 +29,20 @@ export function ChildNameEditor({
   number,
   onCancel,
   onSaved,
+  onDirtyChange,
 }: ChildNameEditorProps) {
   const id = useId();
   const [name, setName] = useState(child.name);
   const [inputError, setInputError] = useState<string | null>(null);
   const { pending, error, run } = useAction();
   const message = inputError ?? error;
+  const isDirty = normalizeLine(name) !== child.name;
+
+  useEffect(() => {
+    onDirtyChange(child.id, isDirty);
+    // 保存・取り消しのほか、名簿の絞り込みで行ごと消えたときも、変更なしに戻す。
+    return () => onDirtyChange(child.id, false);
+  }, [child.id, isDirty, onDirtyChange]);
 
   function handleSubmit(event: FormEvent) {
     event.preventDefault();
