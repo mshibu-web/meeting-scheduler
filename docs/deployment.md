@@ -19,7 +19,7 @@
 
 段階5まで完了。公開保護は「Standard」で、本番のURLだけを公開している。**`main` に push すると、GitHubと公開中のデモにすぐ反映される。**
 
-### 1. デモ用DBの定期実行を確認する（2026年12月17日 3:30 より後）
+### 1. デモ用DBの定期実行を確認する（初回は2026年12月17日に成功を確認済み）
 
 読み取り専用で実行する。デモ用のIDは `npx supabase projects list` で、名前が `meeting-scheduler-demo` の行を見る。**`--remote` だけでIDを書かないと、開発用DBを見てしまう。**
 
@@ -28,7 +28,7 @@ npx supabase db query --remote=<デモ用のID> --read-only "select j.jobname, d
 npx supabase db query --remote=<デモ用のID> --read-only "select title, status, auto_end_at at time zone 'Asia/Tokyo' as auto_end from public.events order by title"
 ```
 
-合格の条件：12月17日の 3:10 と 3:30 の2件が `succeeded` で、デモ案件3件がそのまま残っている（どれも、まだ期限を迎えない）。結果は [maintenance.md](maintenance.md) に書く。
+次は、12月29日の 3:10 より後に、「日程確定」のデモ案件が `ended` になったことを見る。結果は [maintenance.md](maintenance.md) に書く。
 
 ### 2. デモを見てもらう前に
 
